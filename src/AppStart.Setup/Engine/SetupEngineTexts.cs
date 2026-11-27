@@ -64,7 +64,17 @@ public static class SetupEngineTexts
     public const string LearnNothingToApply = "There are no suggestions to apply for \"{0}\" (only shells or script hosts recorded).";
     public const string LearnApplied = "{0} helper program(s) from learning mode applied for \"{1}\", recording deleted";
 
+    // Complete uninstallation (complete-uninstall design D3/D4)
+    public const string UninstallService = "Service AppStart stopped and deleted";
+    public const string UninstallAppsClosed = "Applications running as appstart-app closed";
     public const string UninstallShortcuts = "Shortcuts restored, data folders and registry keys reset";
-    public const string UninstallAccounts = "Accounts and group removed";
-    public const string UninstallConfig = "Configuration removed (verification reports are kept)";
+    public const string UninstallAccounts = "Accounts, group, their user rights and profiles removed";
+    public const string UninstallData = "{0} removed (configuration, verification reports, logs, shortcut backups)";
+    public const string UninstallDataKept = "{0} kept: the setup could not be restored completely. Fix the cause and run the uninstallation again.";
+    public const string UninstallStartMenu = "Start menu folder AppStart removed";
+    public const string UninstallEventSource = "Event source AppStart removed";
+    public const string UninstallProgram = "Windows Installer is removing the program (C:\\Program Files\\AppStart) in the background";
+    public const string UninstallProgramNotRegistered = "AppStart is not registered as an installed program; nothing else to uninstall";
+    public const string UninstallProgramKept = "Program not uninstalled, so that the uninstallation can be repeated";
+    public const string UninstallIncompleteEvent = "AppStart could not be removed completely: {0}. {1} was kept with the data needed for a second attempt. Fix the cause and uninstall again; if the program is already gone, install AppStart again and uninstall it.";
 }

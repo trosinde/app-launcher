@@ -54,7 +54,17 @@ internal sealed class FakeAccounts : IAccountService
     }
 
     public IReadOnlyList<string> GetOperators() => Members;
-    public void RemoveAppAccount() => AppAccountRemoved = true;
+    public bool FailRemoveAppAccount { get; set; }
+
+    public void RemoveAppAccount()
+    {
+        if (FailRemoveAppAccount)
+        {
+            throw new InvalidOperationException("Delete profile failed (error 32)");
+        }
+
+        AppAccountRemoved = true;
+    }
     public void RemoveOperatorAccount() => OperatorRemoved = true;
     public void RemoveOperatorGroup() => GroupRemoved = true;
     public AccountFacts GetFacts(string accountName) => new(AppAccountEnsured, EngineFakes.AppSid, true, []);
@@ -83,7 +93,17 @@ internal sealed class FakeProtection : IProtectionService
         return new AclBackup(AclTarget.RegistryKey, key, "D:", appId);
     }
 
-    public void Restore(AclBackup backup) => Restored.Add(backup.Path);
+    public bool FailRestore { get; set; }
+
+    public void Restore(AclBackup backup)
+    {
+        if (FailRestore)
+        {
+            throw new UnauthorizedAccessException("Access to " + backup.Path + " denied.");
+        }
+
+        Restored.Add(backup.Path);
+    }
     public IReadOnlyList<string> FindForeignAccess(AclTarget target, string path, SecurityIdentifier appAccount) => [];
 }
 

@@ -37,7 +37,14 @@ public sealed class SetupEngineTests : IDisposable
         return path;
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        // Uninstall deletes the folder of apps.json itself (complete-uninstall D3).
+        if (Directory.Exists(_dir))
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+    }
 
     private static AppCandidate App(string id, string? dataDir = null, string? key = null) => new(
         $@"C:\Apps\{id}\{id}.exe", $"App {id}", id, IntegrityCheck.Sha256, null, new string('A', 64), dataDir, key);
