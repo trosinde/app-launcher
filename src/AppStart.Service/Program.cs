@@ -9,14 +9,20 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
 using Velopack;
 
-// Velopack hooks (task 7.4, design D5): only the service is installed or removed here, no UI.
-// Must run first; for a hook invocation Velopack calls the callback and exits the process.
-VelopackApp.Build()
-    .OnAfterInstallFastCallback(_ => ServiceInstaller.InstallAndStart())
-    .OnAfterUpdateFastCallback(_ => ServiceInstaller.InstallAndStart())
-    .OnBeforeUpdateFastCallback(_ => ServiceInstaller.StopAndWait())
-    .OnBeforeUninstallFastCallback(_ => ServiceInstaller.StopAndDelete())
-    .Run();
+// Velopack hooks (add-appstart-service D5, complete-uninstall D2), no UI. For a hook invocation Velopack calls the
+// callback and exits the process. Only for "--veloapp-*": Velopack writes a log file into the profile of the
+// process user on every Run(), which the service (SYSTEM) must not leave behind.
+if (InstallerHooks.IsHookInvocation(args))
+{
+    var hooks = new InstallerHooks(new WindowsHookSystem());
+    VelopackApp.Build()
+        .OnAfterInstallFastCallback(_ => hooks.Installed(Environment.ProcessPath!))
+        .OnAfterUpdateFastCallback(_ => hooks.Installed(Environment.ProcessPath!))
+        .OnBeforeUpdateFastCallback(_ => hooks.BeforeUpdate())
+        .OnBeforeUninstallFastCallback(_ => hooks.Uninstalling())
+        .Run();
+    return 0;
+}
 
 // Helper mode: started by the service itself as SYSTEM inside an operator session (design D2).
 if (args is [DesktopAccess.HelperArgument])

@@ -11,6 +11,9 @@ public static class AppStartConstants
 
     public const string ServiceName = "AppStart";
 
+    /// <summary>Velopack package id (vpk --packId): names Velopack's log file velopack_AppStart.log and temp folders.</summary>
+    public const string PackageId = "AppStart";
+
     public const string AppAccountName = "appstart-app";
 
     public const string OperatorAccountName = "appstart-user";

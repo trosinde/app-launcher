@@ -33,6 +33,10 @@ public static class EventIds
     public static readonly EventId PipeSetupFailed = new(1301, nameof(PipeSetupFailed));
     public static readonly EventId PipeError = new(1302, nameof(PipeError));
 
+    // complete-uninstall (design D5): 1500 by the uninstall hook, 1501 by AppStart.Setup (SetupEngine.Uninstall).
+    public static readonly EventId UninstallWithoutAdminRights = new(1500, nameof(UninstallWithoutAdminRights));
+    public static readonly EventId UninstallIncomplete = new(1501, nameof(UninstallIncomplete));
+
     public static IReadOnlyList<EventId> All { get; } =
     [
         ServiceStarted, ServiceStopped, LaunchSucceeded, ChildAllowed, ChildRecorded,
@@ -40,5 +44,6 @@ public static class EventIds
         ChildTerminated, LearnStateIgnored, JobMonitorFailed,
         PipeAlreadyExists, PipeSetupFailed, PipeError,
         LearnModeStarted, LearnModeEnded,
+        UninstallWithoutAdminRights, UninstallIncomplete,
     ];
 }
