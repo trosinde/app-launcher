@@ -6,7 +6,8 @@
     2. Two operators start the TestApp: one after the other (both run) and at the same moment
     3. Service process killed -> SCM restarts it (recovery actions) -> start works again
     4. Application update: EXE replaced by a changed copy -> refused; after rehash --app it starts again
-    5. setup uninstall + MSI uninstall -> original state restored
+    5. uninstall with msiexec /x only (no AppStart.Setup.exe uninstall), TestApp still open -> original state
+       restored, no residue (complete-uninstall)
   Both operators run through Start-Process -Credential in THIS session. Real second sessions, Remote
   Desktop, lock screen and reboot are manual: see MANUAL-TESTS.md.
   Output: <StageDir>\operations-run.txt
@@ -57,6 +58,7 @@ try {
     Initialize-WorkDir
     New-TestAppPrerequisites
     $original = Get-OriginalState
+    $snapshotBefore = Get-SystemSnapshot
 
     $code = Install-AppStartMsi $MsiPath (Join-Path $StageDir 'operations-msi.log')
     Check 'Preparation: MSI installed' ($code -eq 0) "exit $code"
@@ -149,21 +151,27 @@ try {
     $r = Invoke-Setup @('verify') -Quiet
     Check 'After rehash: verify exit code 0' ($r.Exit -eq 0) "exit $($r.Exit)"
 
-    # ------------------------------------------------------------ 5. uninstall
-    $r = Invoke-Setup @('uninstall')
-    Check 'uninstall (CLI): exit code 0' ($r.Exit -eq 0) "exit $($r.Exit)"
+    # ------------------------------------------------------------ 5. uninstall with msiexec /x only (complete-uninstall)
+    # A TestApp stays open: the uninstallation must close it.
+    Start-Sleep -Seconds 3
+    $t = Get-Date
+    Start-LauncherAs $op1 "--app $appId" '' | Out-Null
+    $open = @(Wait-TestApp $t)
     Remove-LocalUser $op2Name   # test user, not created by AppStart (excluded from the comparison)
+    Get-CimInstance Win32_UserProfile | Where-Object { (Split-Path $_.LocalPath -Leaf) -eq $op2Name } | Remove-CimInstance -ErrorAction SilentlyContinue
     $codes = @(Uninstall-AppStartMsi)
-    Check 'MSI uninstallation: exit code 0' ($codes.Count -ge 1 -and @($codes | Where-Object { $_ -ne 0 }).Count -eq 0) ($codes -join ',')
+    Check 'Uninstallation with msiexec /x only (no AppStart.Setup.exe uninstall): exit code 0' ($codes.Count -ge 1 -and @($codes | Where-Object { $_ -ne 0 -and $_ -ne 3010 }).Count -eq 0) ($codes -join ',')
     $now = Get-OriginalState
     $diff = @(foreach ($k in $original.Keys) { if ($original[$k] -ne $now[$k]) { "$k : '$($original[$k])' -> '$($now[$k])'" } })
     $diff | ForEach-Object { Write-Host "  DEVIATION $_" }
     Check 'Uninstallation: original state (accounts, group, service, program folder, shortcuts, permissions)' ($diff.Count -eq 0) "$($diff.Count) deviation(s)"
-    # Information only, not part of the spec scenario
     $profiles = @(Get-CimInstance Win32_UserProfile | Where-Object { (Split-Path $_.LocalPath -Leaf) -like 'appstart-*' } | ForEach-Object LocalPath)
-    Write-Host "  INFO remaining profiles: $(if ($profiles) { $profiles -join ', ' } else { 'none' })"
-    Write-Host "  INFO event source AppStart after uninstallation: $([System.Diagnostics.EventLog]::SourceExists('AppStart'))"
-    Write-Host "  INFO C:\ProgramData\AppStart after uninstallation: $(if (Test-Path $AppStartData) { (Get-ChildItem $AppStartData -Recurse | ForEach-Object { $_.FullName.Substring($AppStartData.Length) }) -join ', ' } else { 'removed' })"
+    Check 'Uninstallation: TestApp closed, profiles, C:\ProgramData\AppStart and event source removed' (
+        $open.Count -ge 1 -and @(Get-TestAppProcesses).Count -eq 0 -and $profiles.Count -eq 0 -and -not (Test-Path $AppStartData) -and
+        -not [System.Diagnostics.EventLog]::SourceExists('AppStart')) "open before=$($open.Count) profiles=$($profiles -join ',') ProgramData=$(Test-Path $AppStartData)"
+    $residue = Compare-SystemSnapshot $snapshotBefore (Get-SystemSnapshot)
+    $residue | ForEach-Object { Write-Host "  RESIDUE $_" }
+    Check 'Uninstallation: no residue (system snapshot equals the one before the installation)' ($residue.Count -eq 0) "$($residue.Count) difference(s)"
 }
 catch {
     Check 'Test run without exception' $false "$($_.Exception.Message) @ $($_.InvocationInfo.ScriptLineNumber)"

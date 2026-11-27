@@ -159,6 +159,144 @@ function Uninstall-AppStartMsi {
     return $codes
 }
 
+function Wait-AppStartRemoved([int] $timeoutSec = 300) {
+    # After "AppStart.Setup.exe uninstall" Windows Installer removes the program in the background (complete-uninstall D4).
+    # True when product, service and program folder are gone within the time.
+    $deadline = (Get-Date).AddSeconds($timeoutSec)
+    do {
+        Start-Sleep -Seconds 2
+        $gone = -not (Get-AppStartProduct) -and -not (Get-Service AppStart -ErrorAction SilentlyContinue) -and -not (Test-Path $ProgDir)
+    } while (-not $gone -and (Get-Date) -lt $deadline)
+    Wait-MsiIdle 120
+    return $gone
+}
+
+function Invoke-AppStartUninstall {
+    # The complete uninstallation through the command line, waits until Windows Installer has finished.
+    $r = Invoke-Setup @('uninstall')
+    $r.Removed = Wait-AppStartRemoved
+    return $r
+}
+
+function Get-MsiRows([string] $msi, [string] $query) {
+    # Read-only query of an MSI table; returns one string array per row.
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msi, 0))
+    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($query))
+    $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
+    $rows = @()
+    while ($rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) {
+        $n = $rec.GetType().InvokeMember('FieldCount', 'GetProperty', $null, $rec, $null)
+        $rows += , @(1..$n | ForEach-Object { $rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, @([int]$_)) })
+    }
+    $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($view)
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($db)
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($installer)
+    return $rows # rows unrolled; callers collect them with @()
+}
+
+function Get-MsiHookProblems([string] $msi) {
+    # complete-uninstall D1: uninstall hook only on a real uninstallation, install and uninstall hook as LocalSystem.
+    $problems = @()
+    foreach ($a in 'SetUninstallHookData', 'UninstallHookDeferred') {
+        $c = @(Get-MsiRows $msi "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action``='$a'")
+        if ($c.Count -ne 1 -or $c[0][0] -ne '(REMOVE="ALL") AND NOT UPGRADINGPRODUCTCODE') { $problems += "$a condition '$(if ($c.Count) { $c[0][0] })'" }
+    }
+    foreach ($a in 'InstallHookDeferred', 'UninstallHookDeferred') {
+        $t = @(Get-MsiRows $msi "SELECT ``Type`` FROM ``CustomAction`` WHERE ``Action``='$a'")
+        if ($t.Count -ne 1 -or -not ([int]$t[0][0] -band 0x800) -or -not ([int]$t[0][0] -band 0x400)) { $problems += "$a type '$(if ($t.Count) { $t[0][0] })' (needs deferred 0x400 + NoImpersonate 0x800)" }
+    }
+    return , $problems
+}
+
+# ------------------------------------------------------------------ residue check (complete-uninstall)
+
+function Get-ProfileFolders {
+    Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue |
+        ForEach-Object { [Environment]::ExpandEnvironmentVariables([string](Get-ItemProperty $_.PSPath).ProfileImagePath) } |
+        Where-Object { $_ -and (Test-Path $_ -ErrorAction SilentlyContinue) } | Sort-Object -Unique
+}
+
+function Get-UserRightsSnapshot {
+    # Every user right with its SIDs (secedit), so that an orphaned SID of a deleted account shows up.
+    $tmp = Join-Path $env:TEMP ("appstart-e2e-rights-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    try {
+        secedit /export /cfg "$tmp\rights.inf" /areas USER_RIGHTS | Out-Null
+        return @(Get-Content "$tmp\rights.inf" | Where-Object { $_ -match '^Se\w+\s*=' } | ForEach-Object {
+            $name, $value = $_ -split '\s*=\s*', 2
+            "$name = " + ((@($value -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object) -join ',')
+        } | Sort-Object)
+    } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-ShortcutSnapshot {
+    $shell = New-Object -ComObject WScript.Shell
+    $roots = @([Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('CommonPrograms'))
+    foreach ($p in Get-ProfileFolders) { $roots += Join-Path $p 'Desktop'; $roots += Join-Path $p 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs' }
+    foreach ($f in Get-ChildItem ($roots | Where-Object { Test-Path $_ -ErrorAction SilentlyContinue }) -Filter '*.lnk' -Recurse -Force -ErrorAction SilentlyContinue) {
+        $l = $shell.CreateShortcut($f.FullName)
+        "$($f.FullName) -> $($l.TargetPath) $($l.Arguments)".Trim()
+    }
+}
+
+function Get-SystemSnapshot {
+    # Everything AppStart may create, as sorted text lines per category (complete-uninstall, residue check).
+    $s = [ordered]@{}
+    $s['Program Files'] = @(foreach ($pf in $env:ProgramFiles, ${env:ProgramFiles(x86)}) { Get-ChildItem $pf -Force -ErrorAction SilentlyContinue | ForEach-Object FullName })
+    $s['ProgramData'] = @(Get-ChildItem $env:ProgramData -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    $s['Users'] = @(Get-ChildItem (Split-Path $env:PUBLIC) -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    $velopack = @()
+    foreach ($p in @(Get-ProfileFolders) + "$env:SystemRoot") {
+        foreach ($rel in 'AppData\Local\velopack', 'AppData\Local\AppStart', 'AppData\Local\Temp', 'Temp') {
+            $dir = Join-Path $p $rel
+            if (-not (Test-Path $dir -ErrorAction SilentlyContinue)) { continue }
+            if ($rel -like '*velopack' -or $rel -like '*\AppStart') { $velopack += $dir; $velopack += @(Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object FullName) }
+            else { $velopack += @(Get-ChildItem $dir -Filter 'velopack_*' -Force -ErrorAction SilentlyContinue | ForEach-Object FullName) }
+        }
+    }
+    $s['Velopack and AppStart folders in profiles'] = $velopack
+    $s['Shortcuts'] = @(Get-ShortcutSnapshot)
+    $s['HKLM\SOFTWARE'] = @(Get-ChildItem 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node' -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $s['Uninstall entries'] = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+        ForEach-Object { "$($_.Name) [$((Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName)]" })
+    $s['ProfileList'] = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue |
+        ForEach-Object { "$($_.PSChildName) $((Get-ItemProperty $_.PSPath).ProfileImagePath)" })
+    $s['Event sources (Application)'] = @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application' -ErrorAction SilentlyContinue | ForEach-Object PSChildName)
+    $s['Services'] = @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services' -ErrorAction SilentlyContinue | ForEach-Object PSChildName)
+    $s['Local users'] = @(Get-LocalUser | ForEach-Object { "$($_.Name) $($_.SID)" })
+    $s['Local groups'] = @(Get-LocalGroup | ForEach-Object { "$($_.Name) $($_.SID)" })
+    foreach ($sid in 'S-1-5-32-544', 'S-1-5-32-545') {
+        $group = (New-Object System.Security.Principal.SecurityIdentifier($sid)).Translate([System.Security.Principal.NTAccount]).Value.Split('\')[-1]
+        # net localgroup instead of Get-LocalGroupMember: the latter fails on orphaned SIDs
+        $s["Members of $sid"] = @(net localgroup $group | Select-Object -Skip 6 | Where-Object { $_ -and $_ -notmatch '^The command|^Der Befehl|^-+$' })
+    }
+    $s['User rights'] = @(Get-UserRightsSnapshot)
+    $s['Scheduled tasks'] = @(Get-ScheduledTask -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskPath)$($_.TaskName)" })
+    foreach ($k in @($s.Keys)) { $s[$k] = @($s[$k] | Where-Object { $_ } | Sort-Object -Unique) }
+    return $s
+}
+
+# Windows changes these on its own between two snapshots; never AppStart's (each listed with the reason).
+$ResidueNoise = @(
+    '^Services: .+_[0-9a-f]{4,8}$'                       # per-user service instances of a logon session (CDPUserSvc_1a2b3)
+    '^Scheduled tasks: \\Microsoft\\'                    # Windows maintenance tasks
+    '^Velopack and AppStart folders in profiles: .*\\Temp\\velopack_(?!AppStart)'  # other Velopack apps
+)
+
+function Compare-SystemSnapshot($before, $after, [string[]] $ignore = @()) {
+    # Lines "<category>: + <item>" (new after uninstall = residue) and "- <item>" (removed, e.g. a restored shortcut missing).
+    $diff = @()
+    foreach ($k in @($before.Keys) + @($after.Keys | Where-Object { -not $before.Contains($_) }) | Select-Object -Unique) {
+        $b = @($before[$k]); $a = @($after[$k])
+        foreach ($x in $a) { if ($b -notcontains $x) { $diff += "${k}: + $x" } }
+        foreach ($x in $b) { if ($a -notcontains $x) { $diff += "${k}: - $x" } }
+    }
+    $patterns = @($ResidueNoise) + @($ignore)
+    return , @($diff | Where-Object { $line = $_; -not ($patterns | Where-Object { $line -replace '^(\S[^:]*): [+-] ', '$1: ' -match $_ }) })
+}
+
 function Get-MsiProperty([string] $msi, [string] $property) {
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msi, 0))
@@ -408,6 +546,7 @@ function Invoke-E2ECleanup([string[]] $extraUsers = @(), [string[]] $extraPaths 
     Get-ScheduledTask -TaskName 'AppStartE2E-*' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
     if ((Test-Path $SetupExe) -and ((Test-Path $ConfigPath) -or (Get-LocalUser appstart-app -ErrorAction SilentlyContinue))) {
         Invoke-Setup @('uninstall') | Out-Null
+        Wait-AppStartRemoved 300 | Out-Null
     }
     Uninstall-AppStartMsi | Out-Null
     Stop-Service AppStart -ErrorAction SilentlyContinue
@@ -436,7 +575,8 @@ function Invoke-E2ECleanup([string[]] $extraUsers = @(), [string[]] $extraPaths 
         if ($path) { Remove-Item $path -Recurse -Force -ErrorAction SilentlyContinue }
     }
     if ([System.Diagnostics.EventLog]::SourceExists('AppStart')) { [System.Diagnostics.EventLog]::DeleteEventSource('AppStart') }
-    $left = @(Get-LocalUser -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name } | ForEach-Object Name)
+    foreach ($p in Get-ProfileFolders) { Remove-Item (Join-Path $p 'AppData\Local\velopack\velopack_AppStart.log') -Force -ErrorAction SilentlyContinue }
+    $left =@(Get-LocalUser -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name } | ForEach-Object Name)
     Write-Host ("Left over: Service={0} Product={1} Accounts={2} Group={3} ProgramData={4} Programs={5} TestData={6}/{7}" -f
         [bool](Get-Service AppStart -ErrorAction SilentlyContinue), [bool](Get-AppStartProduct), ($left -join ','),
         [bool](Get-LocalGroup 'AppStart Users' -ErrorAction SilentlyContinue), (Test-Path $AppStartData), (Test-Path $ProgDir),

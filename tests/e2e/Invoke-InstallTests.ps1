@@ -65,6 +65,12 @@ function Get-Snapshot {
     foreach ($l in @(Get-LauncherShortcuts | Sort-Object Path)) {
         $s["Shortcut $($l.Path)"] = "$($l.Target) $($l.Arguments) icon=$($l.Icon) wd=$($l.WorkDir) sddl=$(Get-Sddl $l.Path)"
     }
+    # complete-uninstall: an update must not run the uninstallation (profiles, user rights, data, event source).
+    $s['Profiles appstart-*'] = (@(Get-CimInstance Win32_UserProfile | Where-Object { (Split-Path $_.LocalPath -Leaf) -like 'appstart-*' } | ForEach-Object { "$($_.SID) $($_.LocalPath)" }) | Sort-Object) -join ','
+    $s['User rights'] = (Get-UserRightsSnapshot | Where-Object { $_ -match 'SeDeny(Remote)?InteractiveLogonRight' }) -join ' | '
+    $s['Event source AppStart'] = [string][System.Diagnostics.EventLog]::SourceExists('AppStart')
+    $s['ShortcutBackup'] = (@(Get-ChildItem (Join-Path $AppStartData 'ShortcutBackup') -ErrorAction SilentlyContinue | ForEach-Object Name) | Sort-Object) -join ','
+    $s['setup-state.json SHA-256'] = (Get-FileHash (Join-Path $AppStartData 'setup-state.json')).Hash
     return $s
 }
 
@@ -120,6 +126,11 @@ try {
     $v2 = Get-MsiProperty $MsiNextPath 'ProductVersion'
     $newer = try { [version]$v2 -gt [version]$v1 } catch { $v2 -ne $v1 }
     Check 'MSI versions: second MSI is newer' $newer "$v1 -> $v2"
+    # complete-uninstall D1. The first MSI may be a package from before this change (its hook still runs on update).
+    $problems = Get-MsiHookProblems $MsiNextPath
+    Check 'MSI (new): uninstall hook only on real uninstallation, install and uninstall hook as LocalSystem' ($problems.Count -eq 0) ($problems -join '; ')
+    $oldProblems = Get-MsiHookProblems $MsiPath
+    Write-Host "  INFO first MSI: $(if ($oldProblems.Count) { 'built before complete-uninstall (' + ($oldProblems -join '; ') + ')' } else { 'already in the complete-uninstall form' })"
     # Local copies: SYSTEM must be able to read the MSI (no mapped drive, no user profile).
     $msiLocal = Join-Path $WorkDir 'AppStart.msi'
     Copy-Item $MsiPath $msiLocal -Force
@@ -172,7 +183,8 @@ try {
     Test-OperatorStart $op $appId 'Setup: start as appstart-user works'
 
     $before = Get-Snapshot
-    $packagedHashBefore = (Get-FileHash $PackagedTestApp).Hash
+    $reportsBefore = @(Get-ChildItem (Join-Path $AppStartData 'Reports') -File -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $packagedHashBefore =(Get-FileHash $PackagedTestApp).Hash
     $svcExeBefore = (Get-Item (Join-Path $CurDir 'AppStart.Service.exe')).VersionInfo.ProductVersion
     $before.GetEnumerator() | ForEach-Object { Write-Host "  vorher  $($_.Key): $($_.Value)" }
 
@@ -195,6 +207,11 @@ try {
     $diff | ForEach-Object { Write-Host "  DEVIATION $_" }
     Check 'Update: apps.json, accounts, group, shortcuts and permissions unchanged' ($diff.Count -eq 0) "$($diff.Count) deviation(s)"
     Check 'Update: Start menu entries of AppStart present again' ((Test-Path "$StartMenuDir\AppStart – Setup.lnk") -and (Test-Path "$StartMenuDir\AppStart – Verify setup.lnk")) ''
+    $reportsAfter = @(Get-ChildItem (Join-Path $AppStartData 'Reports') -File -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $deadline = (Get-Date).AddSeconds(60)
+    while (-not @(Get-ChildItem (Join-Path $AppStartData 'Reports') -Filter 'verify-*.html' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $tUpgrade }).Count -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+    $newReport = @(Get-ChildItem (Join-Path $AppStartData 'Reports') -Filter 'verify-*.html' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $tUpgrade })
+    Check 'Update: earlier verification reports kept, new report written by the install hook' (@($reportsBefore | Where-Object { $reportsAfter -notcontains $_ }).Count -eq 0 -and $newReport.Count -ge 1) "before $($reportsBefore.Count), new $($newReport.Count)"
     $r = Invoke-Setup @('verify')
     Check 'Update: verify exit code 0' ($r.Exit -eq 0) "exit $($r.Exit)"
     Test-OperatorStart $op $appId 'Update: start as appstart-user still works'
@@ -239,7 +256,7 @@ try {
 
     # ------------------------------------------------------------ 5. bootstrapper (optional)
     if ($BootstrapperPath) {
-        Invoke-Setup @('uninstall') | Out-Null
+        Invoke-AppStartUninstall | Out-Null
         Uninstall-AppStartMsi | Out-Null
         Check 'Bootstrapper preparation: AppStart completely removed' (-not (Get-AppStartProduct) -and -not (Get-Service AppStart -ErrorAction SilentlyContinue)) ''
         # From a folder operators can write (spec: "Start from a writable folder")
