@@ -5,6 +5,8 @@
 
 ## 2. Test script
 - [x] 2.1 Invoke-ProtectionE2E.ps1: set the file name through the edit control inside the combo box (Windows 11 26200)
+- [x] 2.2 (rc.2: no element with ValuePattern found) Invoke-ProtectionE2E.ps1: fallback Edit inside the combo box, then keyboard input; log the element tree when no ValuePattern exists
+- [x] 2.3 (rc.2: signed release packages store the TestHelper with check "signature") Invoke-ChildProcessE2E.ps1 "Modified file": expect the reason of the stored check ("Signature does not match" or "Checksum does not match")
 
 ## 3. Completion
 - [x] 3.1 Manual chapter 06: at most one failed logon per administrator and password change; completeness test green

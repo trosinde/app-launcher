@@ -183,8 +183,12 @@ try {
         $t = Get-Date
         Invoke-TestAppButton $app 'Start allowed helper program'
         $row = Get-TestAppRow $app 'Helper program (TestHelper)'
-        Check 'Modified file: TestHelper ended, event names "Checksum does not match"' (
-            $row -like 'Ended immediately by AppStart*' -and (Find-Events 1206 $t '*Checksum does not match*').Count -ge 1) $row
+        # allow-child picks "signature" for a validly signed EXE (release packages), otherwise "sha256"; the event
+        # names the reason of the stored check (JobMonitor).
+        $entry = @((Get-TestAppConfig).allowedChildren) | Where-Object { $_.exe -eq $Helper } | Select-Object -First 1
+        $reason = if ($entry.check -eq 'signature') { 'Signature does not match' } else { 'Checksum does not match' }
+        Check "Modified file: TestHelper ended, event names `"$reason`" (check $($entry.check))" (
+            $row -like 'Ended immediately by AppStart*' -and (Find-Events 1206 $t "*$reason*").Count -ge 1) $row
     } else { Check 'Modified file: TestApp started' $false }
     Close-TestApp $app
     $r = Invoke-Setup @('verify')
