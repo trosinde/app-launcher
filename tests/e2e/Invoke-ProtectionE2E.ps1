@@ -95,6 +95,7 @@ public static class FileDialog {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, string l);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
@@ -108,7 +109,10 @@ public static class FileDialog {
     }
 
     /// Sets the file name (Edit below control 1148, else control 1148 itself) and clicks "Open" (button 1).
-    public static string SetFileName(IntPtr dialog, string path) {
+    /// fileNameWindow: any window of the dialog, e.g. control 1148; the dialog is its root window (GA_ROOT).
+    public static string SetFileName(IntPtr fileNameWindow, string path) {
+        if (fileNameWindow == IntPtr.Zero) return "control 1148 has no window handle";
+        var dialog = GetAncestor(fileNameWindow, 2);
         var all = new List<IntPtr>();
         EnumChildWindows(dialog, (h, l) => { all.Add(h); return true; }, IntPtr.Zero);
         IntPtr edit = IntPtr.Zero, combo = IntPtr.Zero, open = IntPtr.Zero;
@@ -145,8 +149,9 @@ function Select-FileInDialog([int] $processId, [string] $path) {
     if (-not $field) {
         # Windows 11 26200 (rc.3): below 1148 UI Automation shows only Panes without ValuePattern and SetFocus fails.
         # Win32 instead: WM_SETTEXT on the Edit window below control 1148, then BM_CLICK on "Open" (control 1).
-        $dlgHwnd = [IntPtr]$dlg.Current.NativeWindowHandle
-        $result = [AppStartE2E.FileDialog]::SetFileName($dlgHwnd, $path)
+        # rc.4: $dlg can be the wizard window (WPF, no child windows) that contains the dialog in the UIA tree;
+        # start from the window of control 1148, the helper walks up to the dialog.
+        $result = [AppStartE2E.FileDialog]::SetFileName([IntPtr]$combo.Current.NativeWindowHandle, $path)
         Write-Host "File dialog without ValuePattern on the file name field, Win32: $result"
         if ($result -notlike 'ok*') { throw "File name not set in the file dialog ($result)" }
         if (-not (Wait-Until { -not (Find-DialogWith $processId { param($w) Find-ById $w '1148' }) } 15)) {
