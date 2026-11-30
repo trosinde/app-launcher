@@ -44,3 +44,22 @@ The e2e suite SHALL drive the user interfaces through UI Automation, without man
 #### Scenario: Operator session
 - **WHEN** the suite clicks the probe buttons of the TestApp in the session of the operator account
 - **THEN** the results shown in the TestApp match the result files and the expected values
+
+### Requirement: Release gate on the test VM
+The full e2e suite with UI SHALL run on the self-hosted test VM only in the release workflow, triggered by a release tag or by the maintainer by hand, and SHALL be a precondition for publishing the release. The self-hosted runner SHALL never run for pull requests or ordinary pushes.
+
+#### Scenario: Release with passing e2e
+- **WHEN** the maintainer pushes the tag v0.6.0 and the e2e job on the test VM passes
+- **THEN** the release workflow builds and publishes the release
+
+#### Scenario: Release with failing e2e
+- **WHEN** the e2e job on the test VM fails for the tag v0.6.0
+- **THEN** no release is published
+
+#### Scenario: Pull request
+- **WHEN** anyone opens or updates a pull request, from a fork or from a branch of the repository
+- **THEN** no job runs on the self-hosted runner
+
+#### Scenario: Workflow referencing the runner
+- **WHEN** a workflow other than release.yml references the label of the self-hosted runner
+- **THEN** CI fails with the name of that workflow

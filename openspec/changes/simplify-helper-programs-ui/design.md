@@ -45,10 +45,17 @@ Every probe writes a machine-readable result (JSON) next to its UI output, so th
 All scenarios run without manual clicks on the test VM (Windows 11, Proxmox) through tests/e2e/Invoke-Uat.ps1 and the scheduled task "AppStartUAT". The wizard runs as administrator, the TestApp in the interactive session of the real operator account `appstart-user`; both are driven through UI Automation (AutomationIds on every button and list). UI Automation reads texts, so no screenshots are needed for the verdict (screenshots of the operator session came out empty in the last UAT).
 Limit: the operator session must be logged on (auto-logon of the test account on the VM). On a production PC the same suite is not run, because it creates accounts and changes protection; there `verify` and the report are the check.
 
-### D7 Test setup (proposed, open points confirmed in spike 5.0)
+### D7 Test setup (accepted 30.11.2026; technical details confirmed in spike 5.0)
 Three levels:
 1. **GitHub-hosted runner (windows-latest), every push and PR:** build, unit tests, WPF render and ViewModel tests, probe library with fakes, OpenSpec validation. As today.
-2. **Self-hosted runner on the Proxmox test VM (Windows 11), on demand and before every release:** full e2e with UI Automation (wizard, learning mode, TestApp/TestHelper probes in the operator session, verify report). The runner must run in the interactive session of an auto-logon account, not as a Windows service, otherwise UI Automation sees no windows. Before each run the VM is reset to a clean snapshot (Proxmox API), so "abort if AppStart is already installed" never blocks.
-3. **Optional second VM (Windows 10):** project.md promises Windows 10 and 11. Same suite, run before releases only.
-Security for level 2: the repository is public. The self-hosted job SHALL NOT run on `pull_request` from forks, only on `workflow_dispatch`, pushes to main and release tags, in a protected environment that needs maintainer approval. Otherwise any fork could run code with admin rights on the VM.
-Open, to confirm in spike 5.0: whether level-2 parts (service install, operator probes without UI via CreateProcessWithLogonW) also run on the GitHub-hosted runner, which would catch more before the VM run. The UI part in a second, non-admin operator session is not expected to work there.
+2. **Self-hosted runner on the Proxmox test VM (Windows 11), only as final release test:** full e2e with UI Automation (wizard, learning mode, TestApp/TestHelper probes in the operator session, verify report). It runs only in the release workflow, triggered by a release tag `v*.*.*` (or by hand via `workflow_dispatch` by the maintainer for a dry run), never on pull requests and never on ordinary pushes. The release is published only if this job passes: it is a precondition for building and publishing the release, not an optional extra.
+3. **Optional second VM (Windows 10):** project.md promises Windows 10 and 11. Same suite, same release gate.
+
+Runner on the VM: runs in the interactive session of an auto-logon account, not as a Windows service, otherwise UI Automation sees no windows. The VM cannot reset itself to its snapshot while the runner runs on it, so the reset comes from outside: a separate job on a runner on the Proxmox host (or a Linux container there) resets the VM via the Proxmox API before the test job and starts it.
+
+Security (not negotiable): the repository is public. The self-hosted runner SHALL NOT run for any pull request, neither from forks nor from branches of the repository, and not for pushes. Measures:
+- The release workflow has no `pull_request`, `pull_request_target` or `push` (branch) trigger; only `push: tags: v*.*.*` and `workflow_dispatch`.
+- The jobs on the self-hosted runner use a protected environment `release-vm` with required approval by the maintainer and tags restricted to `v*.*.*`.
+- The runner is registered in a runner group that is only allowed for the release workflow of this repository.
+- CI (ci.yml) never uses the label of the self-hosted runner; a check in CI fails if any workflow other than release.yml references it.
+Open, to confirm in spike 5.0: whether level-2 parts without UI (service install, operator probes via CreateProcessWithLogonW) also run on the GitHub-hosted runner, to catch more before the release run.

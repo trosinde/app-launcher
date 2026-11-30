@@ -21,7 +21,8 @@
 - [ ] 4.3 Unit tests for the probe library with fakes
 
 ## 5. Tests on the test VM
-- [ ] 5.0 Spike test setup per design.md D7: self-hosted runner in the interactive session of the test VM, snapshot reset via Proxmox API, protected environment; check which probes also run on windows-latest; result in design.md
+- [ ] 5.0 Spike test setup per design.md D7: self-hosted runner in the interactive session of the test VM, snapshot reset from the Proxmox host via API, runner group and protected environment `release-vm`; check which probes also run on windows-latest; result in design.md
+- [ ] 5.4 release.yml: e2e job on the test VM as precondition for building and publishing; triggers only release tag and workflow_dispatch; CI check that no other workflow references the self-hosted runner
 - [ ] 5.1 E2E by UI Automation (no manual clicks): wizard flow (add main application, add helper by file dialog, learn without second wizard pass, finish); apps.json, shortcuts (only main application) checked
 - [ ] 5.2 E2E by UI Automation in the operator session: every probe through AppStart and directly as operator, for TestApp, TestHelper and TestHelper.Blocked; expected results per specs/test-applications; protocol under tests/e2e/uat
 - [ ] 5.3 E2E: verify report contains the section with all applications and helper programs
