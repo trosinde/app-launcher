@@ -23,6 +23,57 @@ public sealed record CheckRow(string Title, string Text, bool IsDeviation)
     public string ResultText => IsDeviation ? SetupTexts.ResultDeviation : SetupTexts.ResultPassed;
 }
 
+public enum ProgramRowKind
+{
+    /// <summary>Main application with AppId and EXE (gets the shortcut).</summary>
+    Main,
+
+    /// <summary>Allowed helper program of the application above.</summary>
+    Helper,
+
+    /// <summary>"No helper programs: all other programs blocked" or "All other programs allowed".</summary>
+    Note,
+}
+
+/// <summary>
+/// One row of the list "Approved applications and helper programs" (simplify-helper-programs-ui, D4;
+/// docs/ui-designs/Verify): program, role, verification type, state. Note rows only carry <see cref="Title"/>.
+/// </summary>
+public sealed record ProgramRow(ProgramRowKind Kind, string Title, string Path, string Role, string Verification, bool IsDeviation)
+{
+    public bool IsMain => Kind == ProgramRowKind.Main;
+
+    public bool IsNote => Kind == ProgramRowKind.Note;
+
+    public string StateText => IsNote ? string.Empty : IsDeviation ? SetupTexts.ProgramStateDeviation : SetupTexts.ProgramStateOk;
+
+    /// <summary>Rows in report order: each application, then its helper programs or the note.</summary>
+    public static IReadOnlyList<ProgramRow> From(VerifyReport report)
+    {
+        var rows = new List<ProgramRow>();
+        foreach (var app in report.Applications ?? [])
+        {
+            rows.Add(new ProgramRow(ProgramRowKind.Main, SetupTexts.Format(SetupTexts.ProgramMainFormat, app.Name, app.AppId), app.Exe,
+                SetupTexts.ProgramRoleMain, SetupTexts.CheckText(app.Check), app.State == ProgramState.Deviation));
+            foreach (var helper in app.Helpers)
+            {
+                rows.Add(new ProgramRow(ProgramRowKind.Helper, System.IO.Path.GetFileName(helper.Path), helper.Path,
+                    SetupTexts.ProgramRoleHelper, SetupTexts.CheckText(helper.Check), helper.State == ProgramState.Deviation));
+            }
+
+            var note = app.ChildProcesses == Core.Configuration.ChildProcessMode.All ? SetupTexts.ProgramAllAllowed
+                : app.Helpers.Count == 0 ? SetupTexts.ProgramNoHelpers
+                : null;
+            if (note is not null)
+            {
+                rows.Add(new ProgramRow(ProgramRowKind.Note, note, string.Empty, string.Empty, string.Empty, false));
+            }
+        }
+
+        return rows;
+    }
+}
+
 /// <summary>
 /// Verify view (task 9.1, Start menu "AppStart – Verify setup"): runs verify, shows the result per
 /// check point, saves the report automatically, offers print and "save as".
@@ -33,6 +84,11 @@ public sealed partial class VerifyViewModel(ISetupEngine engine, IUiServices ui)
     public event EventHandler<int>? CloseRequested;
 
     public ObservableCollection<CheckRow> Rows { get; } = [];
+
+    /// <summary>List "Approved applications and helper programs" below the check table.</summary>
+    public ObservableCollection<ProgramRow> Programs { get; } = [];
+
+    public bool HasPrograms => Programs.Count > 0;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RepeatCommand), nameof(CloseCommand))]
@@ -89,6 +145,14 @@ public sealed partial class VerifyViewModel(ISetupEngine engine, IUiServices ui)
             {
                 Rows.Add(CheckRow.From(check));
             }
+
+            Programs.Clear();
+            foreach (var program in ProgramRow.From(report))
+            {
+                Programs.Add(program);
+            }
+
+            OnPropertyChanged(nameof(HasPrograms));
 
             Report = report;
             StatusText = null;

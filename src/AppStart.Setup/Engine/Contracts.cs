@@ -169,13 +169,43 @@ public enum CheckOutcome
 /// <summary>One verify check point (spec verification, table "Verify command").</summary>
 public sealed record CheckResult(string Id, string Title, string Expected, CheckOutcome Outcome, IReadOnlyList<string> Findings);
 
+/// <summary>State of one program in the list of approved programs (simplify-helper-programs-ui, D4).</summary>
+public enum ProgramState
+{
+    Ok,
+    Deviation,
+}
+
+/// <summary>An allowed helper program of an approved application: path, verification type, state.</summary>
+public sealed record ApprovedHelper(string Path, IntegrityCheck Check, ProgramState State);
+
+/// <summary>
+/// An approved application (main application, gets the shortcut) with its allowed helper programs
+/// (spec verification "Applications and helper programs in the report"). <see cref="Helpers"/> is empty
+/// for <see cref="ChildProcessMode.Blocked"/> and <see cref="ChildProcessMode.All"/>.
+/// </summary>
+public sealed record ApprovedApplication(
+    string AppId,
+    string Name,
+    string Exe,
+    IntegrityCheck Check,
+    ProgramState State,
+    ChildProcessMode ChildProcesses,
+    IReadOnlyList<ApprovedHelper> Helpers);
+
 /// <summary>Complete verify result. Exit code 0 only when every check passed.</summary>
+/// <param name="Applications">
+/// Approved applications and their helper programs (simplify-helper-programs-ui, D4); null in reports
+/// built without them. Informational: the outcome stays with <see cref="Checks"/>. Written last in the JSON report,
+/// after the previous keys.
+/// </param>
 public sealed record VerifyReport(
     DateTimeOffset CreatedAt,
     string Computer,
     string Technician,
     string Version,
-    IReadOnlyList<CheckResult> Checks)
+    IReadOnlyList<CheckResult> Checks,
+    [property: System.Text.Json.Serialization.JsonPropertyOrder(1)] IReadOnlyList<ApprovedApplication>? Applications = null)
 {
     public int Deviations => Checks.Count(c => c.Outcome == CheckOutcome.Deviation);
 

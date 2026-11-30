@@ -12,8 +12,8 @@
 - [x] 2.4 SetupTexts; render and ViewModel tests for every scenario in specs/installation
 
 ## 3. Verification report
-- [ ] 3.1 Verifier collects the approved applications and helper programs; VerifyReportWriter writes the HTML section and the JSON key `applications` (D4)
-- [ ] 3.2 Unit tests for every scenario in specs/verification
+- [x] 3.1 Verifier collects the approved applications and helper programs; VerifyReportWriter writes the HTML section and the JSON key `applications` (D4)
+- [x] 3.2 Unit tests for every scenario in specs/verification
 
 ## 4. Test applications
 - [ ] 4.1 Probe library in AppStart.TestApp and AppStart.TestHelper: admin rights, data folder read/write, registry key read/write, start of helper, non-allowed program, shell, grandchild; JSON result file per run (D5)

@@ -151,6 +151,10 @@ public sealed class RenderTests
             await WpfHost.WaitUntilAsync(() => vm.HasReport);
             Assert.True(vm.HasReport);
             Assert.Equal(8, vm.Rows.Count);
+            await WpfHost.SettleAsync();
+            var programs = FindByAutomationId<ItemsControl>(view, "VerifyProgramList");
+            Assert.True(programs.IsVisible);
+            Assert.Equal(5, programs.Items.Count);
             WpfHost.SavePng(view, "wizard-verify.png");
 
             engine.Report = FakeSetupEngine.CreateReport(deviations: 0);
@@ -300,6 +304,30 @@ public sealed class RenderTests
         Assert.Null(ExeIconConverter.Load(@"C:\does\not\exist.exe"));
         return Task.CompletedTask;
     });
+
+    private static T FindByAutomationId<T>(DependencyObject root, string id)
+        where T : DependencyObject =>
+        TryFindByAutomationId<T>(root, id) ?? throw new InvalidOperationException($"Element with AutomationId \"{id}\" not found");
+
+    private static T? TryFindByAutomationId<T>(DependencyObject root, string id)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T match && System.Windows.Automation.AutomationProperties.GetAutomationId(child) == id)
+            {
+                return match;
+            }
+
+            if (TryFindByAutomationId<T>(child, id) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
 
     private static Button FindButton(DependencyObject root, string content) =>
         TryFind(root, content) ?? throw new InvalidOperationException($"Button \"{content}\" not found");

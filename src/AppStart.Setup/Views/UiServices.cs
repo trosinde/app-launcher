@@ -179,6 +179,7 @@ public static class ReportDocument
 
         table.RowGroups.Add(group);
         doc.Blocks.Add(table);
+        AddPrograms(doc, ProgramRow.From(report));
 
         if (report.Deviations > 0)
         {
@@ -204,6 +205,66 @@ public static class ReportDocument
         signatures.RowGroups.Add(new TableRowGroup { Rows = { sig } });
         doc.Blocks.Add(signatures);
         return doc;
+    }
+
+    // Approved applications and helper programs (simplify-helper-programs-ui, D4; docs/ui-designs/Verify).
+    private static void AddPrograms(FlowDocument doc, IReadOnlyList<ProgramRow> programs)
+    {
+        if (programs.Count == 0)
+        {
+            return;
+        }
+
+        doc.Blocks.Add(new Paragraph(new Run(SetupTexts.ProgramsHeading)) { FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 4) });
+        var table = new Table { CellSpacing = 0 };
+        table.Columns.Add(new TableColumn { Width = new GridLength(2.5, GridUnitType.Star) });
+        table.Columns.Add(new TableColumn { Width = new GridLength(1.4, GridUnitType.Star) });
+        table.Columns.Add(new TableColumn { Width = new GridLength(0.9, GridUnitType.Star) });
+        table.Columns.Add(new TableColumn { Width = new GridLength(0.9, GridUnitType.Star) });
+        var group = new TableRowGroup();
+        var header = new TableRow { FontWeight = FontWeights.SemiBold, Foreground = Secondary, FontSize = 10 };
+        foreach (var h in new[] { SetupTexts.ProgramsColumnProgram, SetupTexts.ProgramsColumnRole, SetupTexts.ProgramsColumnCheck, SetupTexts.ProgramsColumnState })
+        {
+            header.Cells.Add(new TableCell(new Paragraph(new Run(h))) { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 2), Padding = new Thickness(4) });
+        }
+
+        group.Rows.Add(header);
+        foreach (var program in programs)
+        {
+            var tr = new TableRow();
+            var indent = program.IsMain ? 4 : 16;
+            if (program.IsNote)
+            {
+                var note = Cell(program.Title, FontWeights.Normal, Secondary);
+                note.ColumnSpan = 4;
+                note.Padding = new Thickness(indent, 5, 4, 5);
+                tr.Cells.Add(note);
+                group.Rows.Add(tr);
+                continue;
+            }
+
+            if (program.IsDeviation)
+            {
+                tr.Background = DeviationRow;
+            }
+
+            var title = new Paragraph(new Run(program.Title) { FontWeight = program.IsMain ? FontWeights.SemiBold : FontWeights.Normal }) { Margin = new Thickness(0) };
+            title.Inlines.Add(new LineBreak());
+            title.Inlines.Add(new Run(program.Path) { Foreground = Secondary });
+            tr.Cells.Add(new TableCell(title)
+            {
+                Padding = new Thickness(indent, 5, 4, 5),
+                BorderBrush = Line,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+            });
+            tr.Cells.Add(Cell(program.Role, FontWeights.Normal, Brushes.Black));
+            tr.Cells.Add(Cell(program.Verification, FontWeights.Normal, Brushes.Black));
+            tr.Cells.Add(Cell(program.StateText, FontWeights.SemiBold, program.IsDeviation ? ErrorForeground : OkForeground));
+            group.Rows.Add(tr);
+        }
+
+        table.RowGroups.Add(group);
+        doc.Blocks.Add(table);
     }
 
     private static TableCell Cell(string text, FontWeight weight, Brush foreground) =>

@@ -215,6 +215,22 @@ public static class VerificationTexts
     /// <summary>{0}: passed checks, {1}: all checks.</summary>
     public const string PassedSummary = "Verification passed – {0} of {1} checks passed";
 
+    // ------------------------------------------------------------------ Report: approved applications and helper programs (D4)
+
+    public const string ApplicationsTitle = "Approved applications and helper programs";
+    public const string ColumnProgram = "Program";
+    public const string ColumnRole = "Role";
+    public const string ColumnVerification = "Verification";
+    public const string ColumnState = "State";
+    public const string RoleMainApplication = "Main application, shortcut";
+    public const string RoleHelper = "Helper program";
+    public const string CheckSignature = "Signature";
+    public const string CheckSha256 = "SHA-256";
+    public const string StateOk = "OK";
+    public const string StateDeviation = "Deviation";
+    public const string NoHelpers = "No helper programs: all other programs blocked";
+    public const string AllOtherProgramsAllowed = "All other programs allowed";
+
     public const string SignatureTechnician = "Signature service technician";
     public const string SignatureCustomer = "Signature customer";
 }
