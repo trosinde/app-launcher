@@ -75,6 +75,8 @@ public sealed class Verifier : IVerifier
             ? strictConfig.Config!.Apps
             : Guarded(() => _probe.ParseConfigWithoutAclCheck(_configPath)).Config?.Apps;
 
+        var programs = new ProgramChecks(_probe);
+
         AccountFacts? appAccount = null;
         try
         {
@@ -92,14 +94,15 @@ public sealed class Verifier : IVerifier
             Check(AccountsCheckId, VerificationTexts.AccountsTitle, VerificationTexts.AccountsExpected, CheckAccounts),
             Check(AdminPasswordCheckId, VerificationTexts.AdminPasswordTitle, VerificationTexts.AdminPasswordExpected, CheckAdminPasswords),
             Check(PipeCheckId, VerificationTexts.PipeTitle, VerificationTexts.PipeExpected, CheckPipe),
-            Check(AppsJsonCheckId, VerificationTexts.AppsJsonTitle, VerificationTexts.AppsJsonExpected, () => CheckAppsJson(strictConfig)),
+            Check(AppsJsonCheckId, VerificationTexts.AppsJsonTitle, VerificationTexts.AppsJsonExpected, () => CheckAppsJson(strictConfig, programs)),
             Check(DataDirCheckId, VerificationTexts.DataDirTitle, VerificationTexts.DataDirExpected, () => CheckDataDirs(apps, appAccount)),
-            CheckWithNotes(HelpersCheckId, VerificationTexts.HelpersTitle, VerificationTexts.HelpersExpected, () => CheckHelpers(apps)),
+            CheckWithNotes(HelpersCheckId, VerificationTexts.HelpersTitle, VerificationTexts.HelpersExpected, () => CheckHelpers(apps, programs)),
             Check(RegistryCheckId, VerificationTexts.RegistryTitle, VerificationTexts.RegistryExpected, () => CheckRegistryKeys(apps, appAccount)),
             Check(ShortcutsCheckId, VerificationTexts.ShortcutsTitle, VerificationTexts.ShortcutsExpected, () => CheckShortcuts(apps)),
         };
 
-        return new VerifyReport(_time.GetLocalNow(), _probe.MachineName, _probe.CurrentUser, _version, checks);
+        return new VerifyReport(_time.GetLocalNow(), _probe.MachineName, _probe.CurrentUser, _version, checks,
+            BuildApplications(apps, programs));
     }
 
     public string WriteReport(VerifyReport report, string directory) => VerifyReportWriter.Write(report, directory);
@@ -228,7 +231,7 @@ public sealed class Verifier : IVerifier
         return PipeRules.Evaluate(pipe.Descriptor, group, AppStartConstants.OperatorGroupName, DescribeSid).ToList();
     }
 
-    private List<string> CheckAppsJson(ConfigLoadResult config)
+    private static List<string> CheckAppsJson(ConfigLoadResult config, ProgramChecks programs)
     {
         if (!config.IsValid)
         {
@@ -238,7 +241,7 @@ public sealed class Verifier : IVerifier
         var findings = new List<string>();
         foreach (var app in config.Config!.Apps)
         {
-            var result = _probe.VerifyExecutable(app);
+            var result = programs.VerifyMain(app);
             if (!result.Success)
             {
                 findings.Add(Format(VerificationTexts.ExeFailed, app.Name, app.Exe, result.Detail));
@@ -381,7 +384,7 @@ public sealed class Verifier : IVerifier
     // ------------------------------------------------------------------ Helpers
 
     // add-allowed-child-processes, spec verification "Verification of helper programs".
-    private (List<string> Deviations, List<string> Notes) CheckHelpers(IReadOnlyList<AppEntry>? apps)
+    private (List<string> Deviations, List<string> Notes) CheckHelpers(IReadOnlyList<AppEntry>? apps, ProgramChecks programs)
     {
         if (apps is null)
         {
@@ -398,25 +401,9 @@ public sealed class Verifier : IVerifier
                 continue;
             }
 
-            foreach (var child in app.ChildProcessMode == ChildProcessMode.Allowlist ? app.AllowedChildren ?? [] : [])
+            foreach (var child in AllowedHelpers(app))
             {
-                if (!_probe.FileExists(child.Exe))
-                {
-                    deviations.Add(Format(VerificationTexts.HelperMissing, app.Id, child.Exe));
-                    continue;
-                }
-
-                var check = _probe.VerifyChild(child);
-                if (!check.Success)
-                {
-                    deviations.Add(Format(VerificationTexts.HelperCheckFailed, app.Id, child.Exe, check.Detail));
-                }
-
-                var folder = Path.GetDirectoryName(child.Exe)!;
-                if (_probe.FindWriteViolations(folder).Count > 0 || _probe.FindWriteViolations(child.Exe).Count > 0)
-                {
-                    deviations.Add(Format(VerificationTexts.HelperWritable, app.Id, child.Exe));
-                }
+                deviations.AddRange(programs.HelperDeviations(app, child));
             }
         }
 
@@ -435,6 +422,90 @@ public sealed class Verifier : IVerifier
         }
 
         return (deviations, notes);
+    }
+
+    private static IReadOnlyList<AllowedChild> AllowedHelpers(AppEntry app) =>
+        app.ChildProcessMode == ChildProcessMode.Allowlist ? app.AllowedChildren ?? [] : [];
+
+    // simplify-helper-programs-ui, spec verification "Applications and helper programs in the report" (D4):
+    // every approved application with its allowed helper programs and their state. Uses the results of the
+    // checks "apps.json" and "Helper programs per app", so a deviation there is a deviation in the list.
+    private static List<ApprovedApplication> BuildApplications(IReadOnlyList<AppEntry>? apps, ProgramChecks programs) =>
+        (apps ?? []).Select(app => new ApprovedApplication(
+                app.Id,
+                app.Name,
+                app.Exe,
+                app.Check,
+                StateOf(() => programs.VerifyMain(app).Success),
+                app.ChildProcessMode,
+                AllowedHelpers(app)
+                    .Select(child => new ApprovedHelper(child.Exe, child.Check, StateOf(() => programs.HelperDeviations(app, child).Count == 0)))
+                    .ToList()))
+            .ToList();
+
+    private static ProgramState StateOf(Func<bool> isOk)
+    {
+        try
+        {
+            return isOk() ? ProgramState.Ok : ProgramState.Deviation;
+        }
+        catch (Exception ex) when (IsCheckError(ex))
+        {
+            return ProgramState.Deviation; // fail closed, like the checks
+        }
+    }
+
+    /// <summary>
+    /// Verification of the main EXEs and helper programs of one verify run, each file verified once (hashing is
+    /// expensive) and shared by the checks and the list of approved programs. A probe error is not remembered.
+    /// </summary>
+    private sealed class ProgramChecks(ISystemProbe probe)
+    {
+        private readonly Dictionary<AppEntry, Core.Integrity.IntegrityResult> _main = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<AllowedChild, List<string>> _helpers = new(ReferenceEqualityComparer.Instance);
+
+        public Core.Integrity.IntegrityResult VerifyMain(AppEntry app)
+        {
+            if (!_main.TryGetValue(app, out var result))
+            {
+                result = probe.VerifyExecutable(app);
+                _main[app] = result;
+            }
+
+            return result;
+        }
+
+        /// <summary>Deviations of one helper program (missing, verification failed, writable); empty when intact.</summary>
+        public List<string> HelperDeviations(AppEntry app, AllowedChild child)
+        {
+            if (_helpers.TryGetValue(child, out var known))
+            {
+                return known;
+            }
+
+            var deviations = new List<string>();
+            if (!probe.FileExists(child.Exe))
+            {
+                deviations.Add(Format(VerificationTexts.HelperMissing, app.Id, child.Exe));
+            }
+            else
+            {
+                var check = probe.VerifyChild(child);
+                if (!check.Success)
+                {
+                    deviations.Add(Format(VerificationTexts.HelperCheckFailed, app.Id, child.Exe, check.Detail));
+                }
+
+                var folder = Path.GetDirectoryName(child.Exe)!;
+                if (probe.FindWriteViolations(folder).Count > 0 || probe.FindWriteViolations(child.Exe).Count > 0)
+                {
+                    deviations.Add(Format(VerificationTexts.HelperWritable, app.Id, child.Exe));
+                }
+            }
+
+            _helpers[child] = deviations;
+            return deviations;
+        }
     }
 
     /// <summary>Like <see cref="Check"/>, but notes are shown without making the check a deviation.</summary>

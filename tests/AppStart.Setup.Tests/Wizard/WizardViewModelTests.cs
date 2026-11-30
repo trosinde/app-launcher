@@ -457,6 +457,8 @@ public sealed class WizardViewModelTests
 
         public IReadOnlyList<Engine.SetupStepResult> Apply(Engine.SetupRequest request, IProgress<string>? progress = null) => throw new NotSupportedException();
 
+        public IReadOnlyList<Engine.SetupStepResult> SaveApp(Engine.AppCandidate app) => throw new NotSupportedException();
+
         public Engine.VerifyReport Verify() => throw new NotSupportedException();
 
         public string WriteReport(Engine.VerifyReport report) => throw new NotSupportedException();

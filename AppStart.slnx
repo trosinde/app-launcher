@@ -3,16 +3,19 @@
     <Project Path="src/AppStart.Bootstrapper/AppStart.Bootstrapper.csproj" />
     <Project Path="src/AppStart.Core/AppStart.Core.csproj" />
     <Project Path="src/AppStart.Launcher/AppStart.Launcher.csproj" />
+    <Project Path="src/AppStart.Probes/AppStart.Probes.csproj" />
     <Project Path="src/AppStart.Service/AppStart.Service.csproj" />
     <Project Path="src/AppStart.Setup/AppStart.Setup.csproj" />
     <Project Path="src/AppStart.TestApp/AppStart.TestApp.csproj" />
     <Project Path="src/AppStart.TestHelper/AppStart.TestHelper.csproj" />
+    <Project Path="src/AppStart.TestHelper.Blocked/AppStart.TestHelper.Blocked.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AppStart.Bootstrapper.Tests/AppStart.Bootstrapper.Tests.csproj" />
     <Project Path="tests/AppStart.Core.Tests/AppStart.Core.Tests.csproj" />
     <Project Path="tests/AppStart.Documentation.Tests/AppStart.Documentation.Tests.csproj" />
     <Project Path="tests/AppStart.Launcher.Tests/AppStart.Launcher.Tests.csproj" />
+    <Project Path="tests/AppStart.Probes.Tests/AppStart.Probes.Tests.csproj" />
     <Project Path="tests/AppStart.Service.Tests/AppStart.Service.Tests.csproj" />
     <Project Path="tests/AppStart.Setup.Tests/AppStart.Setup.Tests.csproj" />
   </Folder>

@@ -1,4 +1,5 @@
 using System.Windows;
+using AppStart.Probes;
 using AppStart.TestApp.Services;
 using AppStart.TestApp.ViewModels;
 
@@ -9,6 +10,16 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Headless probe mode for the e2e suite (spec test-applications "Headless probe mode"): no window,
+        // no admin check, because the probes run as operator too; result in the JSON file, exit code 0, 2 or 3.
+        if (ProbeCommandLine.IsProbeRequest(e.Args))
+        {
+            var result = ProbeProgram.Run(ProbePrograms.TestApp, e.Args, ProbeEnvironment.ForSystem(AppContext.BaseDirectory));
+            Shutdown(result.ExitCode);
+            return;
+        }
+
         var env = new TestEnvironment();
 
         // The manifest already demands elevation. This check also covers bypasses such as
@@ -20,7 +31,7 @@ public partial class App : Application
             return;
         }
 
-        var window = new MainWindow { DataContext = new MainViewModel(env) };
+        var window = new MainWindow { DataContext = new MainViewModel(env, new ProbeService()) };
         MainWindow = window;
         window.Show();
     }

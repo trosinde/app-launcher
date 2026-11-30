@@ -91,3 +91,14 @@ jobs:
           node-version: 22
       - name: Validate specs
         run: npx --yes @fission-ai/openspec@1.17.0 validate --all --strict
+
+  # simplify-helper-programs-ui D7: the self-hosted test VM runs only in release.yml, never for pull requests.
+  runner-guard:
+    name: Self-hosted runner only in release.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check workflows
+        shell: bash
+        run: bash ./build/Test-RunnerGuard.sh .github/workflows

@@ -68,6 +68,18 @@ internal sealed class FakeSetupEngine : ISetupEngine
         return ApplyResults;
     }
 
+    /// <summary>Applications "Learn…" saved (design D2), in order.</summary>
+    public List<AppCandidate> SavedApps { get; } = [];
+
+    public List<SetupStepResult> SaveAppResults { get; } = [new("1 application approved, configuration protected", true)];
+
+    public IReadOnlyList<SetupStepResult> SaveApp(AppCandidate app)
+    {
+        SavedApps.Add(app);
+        LearnCalls.Add("save:" + app.Id);
+        return SaveAppResults;
+    }
+
     public VerifyReport Verify()
     {
         VerifyCalls++;
@@ -172,7 +184,17 @@ internal sealed class FakeSetupEngine : ISetupEngine
                 deviation ? CheckOutcome.Deviation : CheckOutcome.Passed,
                 deviation ? (i == 2 ? ["appstart-user is a member of Administrators"] : ["LABOR\\bediener01 can read the key"]) : []);
         }).ToList();
-        return new VerifyReport(new DateTimeOffset(2026, 11, 15, 10, 42, 0, TimeSpan.Zero), "LAB-PC-014", "LABOR\\service", "0.1.0", checks);
+        // simplify-helper-programs-ui (D4): applications as in docs/ui-designs/Verify.
+        ApprovedApplication[] applications =
+        [
+            new("appa", "Application A", @"C:\Program Files\Vendor\AppA\AppA.exe", IntegrityCheck.Signature, ProgramState.Ok, ChildProcessMode.Allowlist,
+            [
+                new(@"C:\Program Files\Vendor\AppA\Export.exe", IntegrityCheck.Signature, ProgramState.Ok),
+                new(@"C:\Program Files\Vendor\AppA\Updater.exe", IntegrityCheck.Sha256, ProgramState.Ok),
+            ]),
+            new("appb", "Application B", @"C:\Program Files\Vendor\AppB\AppB.exe", IntegrityCheck.Sha256, ProgramState.Ok, ChildProcessMode.Blocked, []),
+        ];
+        return new VerifyReport(new DateTimeOffset(2026, 11, 15, 10, 42, 0, TimeSpan.Zero), "LAB-PC-014", "LABOR\\service", "0.1.0", checks, applications);
     }
 
     public static string Plain(SecureString s)
@@ -244,9 +266,6 @@ internal sealed class FakeUi : IUiServices
         return ConfirmAnswers.Count > 0 && ConfirmAnswers.Dequeue();
     }
 
-    /// <summary>What the "user" does in the helpers dialog; default: close with "Cancel".</summary>
-    public Func<HelpersViewModel, bool> OnHelpers { get; set; } = _ => false;
-
     public Action<LearnViewModel> OnLearn { get; set; } = vm => vm.CancelCommand.Execute(null);
 
     public Func<LearnResultViewModel, bool> OnLearnResult { get; set; } = vm =>
@@ -254,8 +273,6 @@ internal sealed class FakeUi : IUiServices
         vm.DiscardCommand.Execute(null);
         return false;
     };
-
-    public bool ShowHelpers(HelpersViewModel viewModel) => OnHelpers(viewModel);
 
     public void ShowLearn(LearnViewModel viewModel) => OnLearn(viewModel);
 

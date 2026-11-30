@@ -278,6 +278,24 @@ public sealed class SetupEngine(
         return results;
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<SetupStepResult> SaveApp(AppCandidate app)
+    {
+        var current = ReadConfig().Apps.Select(ToCandidate).ToList();
+        var index = current.FindIndex(a => a.Id == app.Id);
+        if (index >= 0)
+        {
+            current[index] = app;
+        }
+        else
+        {
+            current.Add(app);
+        }
+
+        // Operators: exactly what setup added so far (nothing is created, nothing removed).
+        return Apply(new SetupRequest(current, false, null, stateStore.Load().AddedGroupMembers));
+    }
+
     public VerifyReport Verify() => verifier.Run();
 
     public string WriteReport(VerifyReport report)

@@ -6,7 +6,7 @@
 .DESCRIPTION
   1. dotnet restore / build / test (Release)
   2. publish AppStart.Service (main EXE, Velopack hooks), AppStart.Launcher (Native AOT) and
-     AppStart.Setup (WPF, not single-file) and AppStart.TestApp (subfolder TestApp)
+     AppStart.Setup (WPF, not single-file) and AppStart.TestApp with TestHelper and TestHelper.Blocked (subfolder TestApp)
   3. vpk pack --msi --instLocation PerMachine --packTitle AppStart  ->  C:\Program Files\AppStart
   4. removes Velopack's per-user Setup.exe and Portable.zip: they install into a folder the user can
      write to (concept: "Never use the per-user setup of Velopack")
@@ -92,6 +92,9 @@ try {
             -p:IncludeNativeLibrariesForSelfExtract=true -o (Join-Path $pack 'TestApp')
         # Helper program of the TestApp (add-allowed-child-processes 6.1), next to AppStart.TestApp.exe.
         dotnet publish src/AppStart.TestHelper @common -r win-x64 --self-contained -p:PublishSingleFile=true `
+            -p:PublishTrimmed=true -o (Join-Path $pack 'TestApp')
+        # Never-allowed helper program (simplify-helper-programs-ui 4.2), next to AppStart.TestApp.exe, never on the list.
+        dotnet publish src/AppStart.TestHelper.Blocked @common -r win-x64 --self-contained -p:PublishSingleFile=true `
             -p:PublishTrimmed=true -o (Join-Path $pack 'TestApp')
     }
     Invoke-Step 'Manual (PDF)' { & (Join-Path $PSScriptRoot 'Build-Manual.ps1') -Version $Version -OutputDir (Join-Path $work 'manual') }
