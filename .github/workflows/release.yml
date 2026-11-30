@@ -28,45 +28,40 @@ env:
 
 jobs:
   # ------------------------------------------------------------------ release gate on the test VM (D7)
-  # Runner labels and Proxmox details: confirmed in spike 5.0 (openspec/changes/simplify-helper-programs-ui/design.md).
+  # Runner labels and VM details: confirmed in spike 5.0 (openspec/changes/simplify-helper-programs-ui/design.md).
   # Both jobs use the protected environment release-vm (required reviewer: maintainer, tags v* only).
   vm-reset:
     name: Reset test VM to its snapshot
-    runs-on: [self-hosted, appstart-proxmox-host]
+    # Runner on the VMware Workstation host PC, in the session of the user who owns the VM (vmrun needs it).
+    runs-on: [self-hosted, appstart-vm-host]
     environment: release-vm
     timeout-minutes: 15
     steps:
-      - name: Roll back and start the VM (Proxmox API)
-        shell: bash
+      - name: Revert and start the VM (vmrun)
+        shell: pwsh
         env:
-          PVE_URL: ${{ vars.PROXMOX_URL }}
-          PVE_NODE: ${{ vars.PROXMOX_NODE }}
-          PVE_VMID: ${{ vars.PROXMOX_VMID }}
-          PVE_SNAPSHOT: ${{ vars.PROXMOX_SNAPSHOT }}
-          PVE_TOKEN: ${{ secrets.PROXMOX_API_TOKEN }}
+          VMX_PATH: ${{ vars.TEST_VM_VMX }}
+          VM_SNAPSHOT: ${{ vars.TEST_VM_SNAPSHOT }}
+          VMRUN_PATH: ${{ vars.VMRUN_PATH }}
         run: |
-          set -euo pipefail
-          for v in PVE_URL PVE_NODE PVE_VMID PVE_SNAPSHOT PVE_TOKEN; do
-            [ -n "${!v}" ] || { echo "::error::$v is not configured in the environment release-vm"; exit 1; }
-          done
-          api() { curl -fsS -H "Authorization: PVEAPIToken=$PVE_TOKEN" "$@"; }
-          wait_task() {
-            local upid="$1"
-            for _ in $(seq 1 120); do
-              status=$(api "$PVE_URL/api2/json/nodes/$PVE_NODE/tasks/$(printf %s "$upid" | jq -sRr @uri)/status")
-              if [ "$(echo "$status" | jq -r .data.status)" = "stopped" ]; then
-                [ "$(echo "$status" | jq -r .data.exitstatus)" = "OK" ] || { echo "::error::Proxmox task failed: $status"; exit 1; }
-                return 0
-              fi
-              sleep 5
-            done
-            echo "::error::Proxmox task did not finish: $upid"; exit 1
+          $ErrorActionPreference = 'Stop'
+          foreach ($v in 'VMX_PATH', 'VM_SNAPSHOT') {
+            if (-not [Environment]::GetEnvironmentVariable($v)) { throw "$v is not configured in the environment release-vm." }
           }
-          base="$PVE_URL/api2/json/nodes/$PVE_NODE/qemu/$PVE_VMID"
-          wait_task "$(api -X POST "$base/snapshot/$PVE_SNAPSHOT/rollback" | jq -r .data)"
-          if [ "$(api "$base/status/current" | jq -r .data.status)" != "running" ]; then
-            wait_task "$(api -X POST "$base/status/start" | jq -r .data)"
-          fi
+          $vmrun = if ($env:VMRUN_PATH) { $env:VMRUN_PATH } else { 'C:\Program Files (x86)\VMware\VMware Workstation\vmrun.exe' }
+          if (-not (Test-Path $vmrun)) { throw "vmrun not found: $vmrun (set VMRUN_PATH)." }
+          if (-not (Test-Path $env:VMX_PATH)) { throw "VM not found: $env:VMX_PATH" }
+          function Invoke-Vmrun { & $vmrun -T ws @args; if ($LASTEXITCODE -ne 0) { throw "vmrun $($args -join ' ') failed ($LASTEXITCODE)." } }
+          Invoke-Vmrun revertToSnapshot $env:VMX_PATH $env:VM_SNAPSHOT
+          # A snapshot taken while running comes back running; otherwise start it (no window needed).
+          $running = (& $vmrun -T ws list) -contains $env:VMX_PATH
+          if (-not $running) { Invoke-Vmrun start $env:VMX_PATH nogui }
+          # Wait for VMware Tools in the guest; the runner there then comes online by itself (auto-logon).
+          $deadline = (Get-Date).AddMinutes(10)
+          while ((& $vmrun -T ws checkToolsState $env:VMX_PATH) -ne 'running') {
+            if ((Get-Date) -gt $deadline) { throw 'VMware Tools in the test VM did not start in time.' }
+            Start-Sleep -Seconds 10
+          }
 
   e2e-vm:
     name: E2E suite on the test VM
