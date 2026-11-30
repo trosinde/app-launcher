@@ -1,18 +1,31 @@
 ## 0. Decisions
-- [ ] 0.1 Confirm D1 (mode follows the list) and D2 (learning mode saves first) with the owner; update design.md
+- [x] 0.1 D1 (mode follows the list) and D2 (learning mode saves first) confirmed by the owner on 30.11.2026
 
 ## 1. Design
-- [ ] 1.1 Update docs/ui-designs/Main with the inline helper list; retire Helpers.dc.html
+- [x] 1.1 docs/ui-designs/Main with the inline helper list; Helpers.dc.html retired; Learn and LearnResult return to Main
+- [x] 1.2 docs/ui-designs/Verify with the section "Approved applications and helper programs" (D4)
 
 ## 2. Setup
 - [ ] 2.1 Move list, Add EXE…, Remove, Update checksum from HelpersViewModel into the application item of the wizard; remove HelpersWindow
-- [ ] 2.2 Derive childProcesses from the list and the check box "All allowed (unsafe)" (D1)
+- [ ] 2.2 Derive childProcesses from the list and the check box "All other programs allowed" (D1)
 - [ ] 2.3 "Learn…" per D2; LearnWindow and LearnResultWindow unchanged, result lands in the inline list
 - [ ] 2.4 SetupTexts; render and ViewModel tests for every scenario in specs/installation
 
-## 3. Tests on the test VM
-- [ ] 3.1 E2E: add main application, add helper by file dialog, learn without second wizard pass, finish; apps.json and shortcuts checked
+## 3. Verification report
+- [ ] 3.1 Verifier collects the approved applications and helper programs; VerifyReportWriter writes the HTML section and the JSON key `applications` (D4)
+- [ ] 3.2 Unit tests for every scenario in specs/verification
 
-## 4. Documentation
-- [ ] 4.1 Manual 04-managing-applications: section "Other programs" rewritten; screenshots
-- [ ] 4.2 All tests green; archive after add-allowed-child-processes
+## 4. Test applications
+- [ ] 4.1 Probe library in AppStart.TestApp and AppStart.TestHelper: admin rights, data folder read/write, registry key read/write, start of helper, non-allowed program, shell, grandchild; JSON result file per run (D5)
+- [ ] 4.2 New AppStart.TestHelper.Blocked (never on the list), shipped next to the TestApp
+- [ ] 4.3 Unit tests for the probe library with fakes
+
+## 5. Tests on the test VM
+- [ ] 5.1 E2E by UI Automation (no manual clicks): wizard flow (add main application, add helper by file dialog, learn without second wizard pass, finish); apps.json, shortcuts (only main application) checked
+- [ ] 5.2 E2E by UI Automation in the operator session: every probe through AppStart and directly as operator, for TestApp, TestHelper and TestHelper.Blocked; expected results per specs/test-applications; protocol under tests/e2e/uat
+- [ ] 5.3 E2E: verify report contains the section with all applications and helper programs
+
+## 6. Documentation
+- [ ] 6.1 Manual 04-managing-applications ("Other programs" rewritten), 06-verification-after-a-service-visit (new report section), 09-reference (JSON key); screenshots; manual completeness test green
+- [ ] 6.2 docs/funktionsweise.md, docs/sicherheitsmodell.md, tests/e2e/README.md
+- [ ] 6.3 All tests green; archive after add-allowed-child-processes
