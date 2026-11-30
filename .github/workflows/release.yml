@@ -27,110 +27,17 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
-  # ------------------------------------------------------------------ release gate on the test VM (D7)
-  # Runner labels and VM details: confirmed in spike 5.0 (openspec/changes/simplify-helper-programs-ui/design.md).
-  # Both jobs use the protected environment release-vm (required reviewer: maintainer, tags v* only).
-  vm-reset:
-    name: Reset test VM to its snapshot
-    # Runner on the VMware Workstation host PC, in the session of the user who owns the VM (vmrun needs it).
-    runs-on: [self-hosted, appstart-vm-host]
-    environment: release-vm
-    timeout-minutes: 15
-    steps:
-      - name: Revert and start the VM (vmrun)
-        shell: pwsh
-        env:
-          VMX_PATH: ${{ vars.TEST_VM_VMX }}
-          VM_SNAPSHOT: ${{ vars.TEST_VM_SNAPSHOT }}
-          VMRUN_PATH: ${{ vars.VMRUN_PATH }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($v in 'VMX_PATH', 'VM_SNAPSHOT') {
-            if (-not [Environment]::GetEnvironmentVariable($v)) { throw "$v is not configured in the environment release-vm." }
-          }
-          $vmrun = if ($env:VMRUN_PATH) { $env:VMRUN_PATH } else { 'C:\Program Files (x86)\VMware\VMware Workstation\vmrun.exe' }
-          if (-not (Test-Path $vmrun)) { throw "vmrun not found: $vmrun (set VMRUN_PATH)." }
-          if (-not (Test-Path $env:VMX_PATH)) { throw "VM not found: $env:VMX_PATH" }
-          function Invoke-Vmrun { & $vmrun -T ws @args; if ($LASTEXITCODE -ne 0) { throw "vmrun $($args -join ' ') failed ($LASTEXITCODE)." } }
-          Invoke-Vmrun revertToSnapshot $env:VMX_PATH $env:VM_SNAPSHOT
-          # A snapshot taken while running comes back running; otherwise start it (no window needed).
-          $running = (& $vmrun -T ws list) -contains $env:VMX_PATH
-          if (-not $running) { Invoke-Vmrun start $env:VMX_PATH nogui }
-          # Wait for VMware Tools in the guest; the runner there then comes online by itself (auto-logon).
-          $deadline = (Get-Date).AddMinutes(10)
-          while ((& $vmrun -T ws checkToolsState $env:VMX_PATH) -ne 'running') {
-            if ((Get-Date) -gt $deadline) { throw 'VMware Tools in the test VM did not start in time.' }
-            Start-Sleep -Seconds 10
-          }
+  # Order (simplify-helper-programs-ui D7): build and sign ONCE -> test exactly these packages on the test
+  # VM -> publish only if the test passed. The test VM is started by the maintainer by hand for a release;
+  # the e2e job waits in the queue until its runner is online.
 
-  e2e-vm:
-    name: E2E suite on the test VM
-    needs: vm-reset
-    # Runner in the interactive session of the auto-logon account, not as a service (UI Automation, D6).
-    runs-on: [self-hosted, appstart-test-vm]
-    environment: release-vm
-    timeout-minutes: 120
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Build unsigned test packages
-        shell: pwsh
-        run: ./build/Build-Release.ps1 -Version "$($env:TAG.TrimStart('v'))-e2e" -OutputDir artifacts/e2e -SkipTests
-
-      - name: Run the e2e suites (scheduled task AppStartUAT, elevated without prompt)
-        shell: pwsh
-        run: |
-          $uatHome = Join-Path $env:LOCALAPPDATA 'AppStartUAT'
-          $result = Join-Path $uatHome "release-$env:GITHUB_RUN_ID"
-          $msi = Get-ChildItem artifacts/e2e -Filter *.msi | Select-Object -First 1
-          if (-not $msi) { throw 'No MSI in artifacts/e2e.' }
-          if (-not (Get-ScheduledTask -TaskName AppStartUAT -ErrorAction SilentlyContinue)) { throw 'Scheduled task AppStartUAT missing on the test VM (register it once with an elevated run of Invoke-Uat.ps1).' }
-          New-Item -ItemType Directory -Force $uatHome | Out-Null
-          @{ msiPath = $msi.FullName; suites = @('Acceptance', 'ChildProcesses', 'Protection'); resultDir = $result } |
-            ConvertTo-Json | Set-Content (Join-Path $uatHome 'request.json') -Encoding utf8
-          Start-ScheduledTask -TaskName AppStartUAT
-          $summary = Join-Path $result 'uat-summary.txt'
-          $deadline = (Get-Date).AddMinutes(110)
-          while (-not (Test-Path $summary)) {
-            if ((Get-Date) -gt $deadline) { throw 'The e2e run did not finish in time.' }
-            Start-Sleep -Seconds 15
-          }
-          "UAT_RESULT=$result" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $lines = Get-Content $summary
-          $lines | ForEach-Object { Write-Host $_ }
-          $failed = @($lines | Where-Object { $_ -notmatch ' exit=0 ' })
-          # Older suites do not set an exit code: every "FAIL" line of their protocols fails the gate too.
-          $failLines = @(Get-ChildItem $result -Filter '*-run*.txt' -ErrorAction SilentlyContinue | Select-String -Pattern '^FAIL  ' | ForEach-Object { "$($_.Filename): $($_.Line)" })
-          $failLines | ForEach-Object { Write-Host "::error::$_" }
-          if ($failed.Count -gt 0 -or $failLines.Count -gt 0) { throw "E2E failed: $($failed -join '; ') $($failLines.Count) failed check(s)" }
-
-      - name: Upload e2e protocol
-        if: always() && env.UAT_RESULT != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-protocol
-          path: ${{ env.UAT_RESULT }}
-          if-no-files-found: warn
-
-  # ------------------------------------------------------------------ build, sign, publish (only after the VM gate)
-  release:
-    name: Build, sign and publish
-    needs: e2e-vm
-    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+  # ------------------------------------------------------------------ 1. build and sign (GitHub-hosted)
+  build:
+    name: Build and sign
     runs-on: windows-latest
     # Protected environment (D8): maintainer approval, tags v* only; the signing secrets exist only here.
     environment: release
     timeout-minutes: 45
-    permissions:
-      contents: write
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
@@ -195,6 +102,119 @@ jobs:
         shell: pwsh
         run: |
           if ($env:PFX_PATH) { Remove-Item $env:PFX_PATH -Force -ErrorAction SilentlyContinue }
+
+      - name: Upload release packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-packages
+          path: artifacts/release
+          if-no-files-found: error
+          retention-days: 3
+
+  # ------------------------------------------------------------------ 2. release gate on the test VM
+  e2e-vm:
+    name: E2E suite on the test VM
+    needs: build
+    # Runner in the interactive session of the auto-logon account, not as a service (UI Automation, D6).
+    # Environment release-vm: tags v* only, no second approval (the maintainer approved the build job).
+    runs-on: [self-hosted, appstart-test-vm]
+    environment: release-vm
+    timeout-minutes: 120
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      # Only the e2e scripts of the tag; nothing is built on the test VM.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-packages
+          path: artifacts/release
+
+      - name: Check the packages are the ones built in job 1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location artifacts/release
+          try {
+            foreach ($line in Get-Content SHA256SUMS.txt) {
+              $hash, $name = $line -split '\s+', 2
+              $name = $name.TrimStart('*')
+              if ((Get-FileHash $name -Algorithm SHA256).Hash -ne $hash.ToUpperInvariant()) { throw "SHA-256 mismatch: $name" }
+            }
+            $msi = Get-ChildItem -Filter 'AppStart-*.msi' | Select-Object -First 1
+            if (-not $msi) { throw 'No MSI in the release packages.' }
+            $sig = Get-AuthenticodeSignature $msi.FullName
+            if (-not $env:TAG.Contains('-') -and $sig.Status -ne 'Valid') {
+              throw "MSI signature not valid on the test VM ($($sig.Status)). A self-signed certificate must be trusted in the base image of the test VM (Install-TestVmRunner.ps1 -TrustCertificate)."
+            }
+            Write-Host "Testing $($msi.Name), signature $($sig.Status) $($sig.SignerCertificate.Subject)"
+          } finally { Pop-Location }
+
+      - name: Run the e2e suites (scheduled task AppStartUAT, elevated without prompt)
+        shell: pwsh
+        run: |
+          $uatHome = Join-Path $env:LOCALAPPDATA 'AppStartUAT'
+          $result = Join-Path $uatHome "release-$env:GITHUB_RUN_ID"
+          $msi = Get-ChildItem artifacts/release -Filter 'AppStart-*.msi' | Select-Object -First 1
+          if (-not (Get-ScheduledTask -TaskName AppStartUAT -ErrorAction SilentlyContinue)) { throw 'Scheduled task AppStartUAT missing on the test VM (Install-TestVmRunner.ps1).' }
+          New-Item -ItemType Directory -Force $uatHome | Out-Null
+          @{ msiPath = $msi.FullName; suites = @('Acceptance', 'ChildProcesses', 'Protection'); resultDir = $result } |
+            ConvertTo-Json | Set-Content (Join-Path $uatHome 'request.json') -Encoding utf8
+          Start-ScheduledTask -TaskName AppStartUAT
+          $summary = Join-Path $result 'uat-summary.txt'
+          $deadline = (Get-Date).AddMinutes(110)
+          while (-not (Test-Path $summary)) {
+            if ((Get-Date) -gt $deadline) { throw 'The e2e run did not finish in time.' }
+            Start-Sleep -Seconds 15
+          }
+          "UAT_RESULT=$result" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $lines = Get-Content $summary
+          $lines | ForEach-Object { Write-Host $_ }
+          $failed = @($lines | Where-Object { $_ -notmatch ' exit=0 ' })
+          # Older suites do not set an exit code: every "FAIL" line of their protocols fails the gate too.
+          $failLines = @(Get-ChildItem $result -Filter '*-run*.txt' -ErrorAction SilentlyContinue | Select-String -Pattern '^FAIL  ' | ForEach-Object { "$($_.Filename): $($_.Line)" })
+          $failLines | ForEach-Object { Write-Host "::error::$_" }
+          if ($failed.Count -gt 0 -or $failLines.Count -gt 0) { throw "E2E failed: $($failed -join '; ') $($failLines.Count) failed check(s)" }
+
+      - name: Upload e2e protocol
+        if: always() && env.UAT_RESULT != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-protocol
+          path: ${{ env.UAT_RESULT }}
+          if-no-files-found: warn
+
+      # Non-persistent disk (D7): powering off discards every change of this run. Delayed, so the runner
+      # can report the job result first. The maintainer starts the VM again for the next release.
+      - name: Power off the test VM
+        if: always()
+        shell: pwsh
+        run: |
+          shutdown.exe /s /t 60 /c "AppStart release gate finished, power off discards all changes."
+
+  # ------------------------------------------------------------------ 3. publish (only after the VM gate)
+  publish:
+    name: Publish
+    needs: [build, e2e-vm]
+    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-packages
+          path: artifacts/release
 
       - name: Create GitHub release
         shell: pwsh

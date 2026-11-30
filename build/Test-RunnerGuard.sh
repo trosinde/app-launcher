@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # simplify-helper-programs-ui D7 (spec test-applications "Release gate on the test VM"):
 # - no workflow other than release.yml references the self-hosted runner (labels self-hosted,
-#   appstart-test-vm, appstart-vm-host) or the environment release-vm;
+#   appstart-test-vm) or the environment release-vm;
 # - release.yml starts only on tags v*.*.* and workflow_dispatch (no pull_request, pull_request_target,
 #   branch pushes or other triggers).
 # Exit code 1 with the name of every offending workflow.
 set -uo pipefail
 dir="${1:-.github/workflows}"
 fail=0
-pattern='self-hosted|appstart-test-vm|appstart-vm-host|release-vm'
+pattern='self-hosted|appstart-test-vm|release-vm'
 
 for f in "$dir"/*.yml "$dir"/*.yaml; do
   [ -e "$f" ] || continue

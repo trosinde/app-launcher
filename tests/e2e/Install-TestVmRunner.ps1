@@ -1,33 +1,42 @@
 #Requires -RunAsAdministrator
 <#
-  Sets up the self-hosted GitHub Actions runner "appstart-test-vm" on the dedicated TEST VM (a clone of the
-  dev VM, simplify-helper-programs-ui D7). Never on the dev VM: the release gate reverts the test VM to its
-  snapshot before every run.
+  Sets up the self-hosted GitHub Actions runner "appstart-test-vm" on the dedicated TEST VM
+  (simplify-helper-programs-ui D7). Never on the dev VM.
 
-  What it does (idempotent):
-  1. PowerShell 7 (pwsh) via winget, if missing (release.yml and the scheduled task AppStartUAT use it).
-  2. Runner in C:\actions-runner: only SYSTEM, Administrators and the runner account may write (admin code
-     must not run from a folder operators can write to, project.md).
-  3. Registers the runner for the repository with the label appstart-test-vm (token from GitHub, valid 1 h:
-     Settings > Actions > Runners > New self-hosted runner). NOT as a Windows service: the runner must run in
-     the interactive session, otherwise UI Automation sees no windows (D6).
+  The test VM, once (VMware Workstation):
+  a. Fresh Windows 11 Pro VM, local admin account for the runner (auto-logon), no dev tools, no repository clone.
+  b. Run this script as admin (registration token: Settings > Actions > Runners > New self-hosted runner, valid 1 h).
+  c. Auto-logon of the runner account with Sysinternals Autologon (password as LSA secret, not in plain text).
+  d. Restart, check the runner is "Idle" under Settings > Actions > Runners.
+  e. Shut the VM down. In VMware: VM Settings > Hard Disk > Advanced > Mode "Independent" + "Nonpersistent"
+     (the VM must have no snapshots). From now on every power off discards all changes: each release
+     run starts from this state. To change the base image (Windows updates, runner update): set the disk
+     back to "Persistent", start, update, shut down, set "Nonpersistent" again.
+
+  For a release: start the VM by hand. The job "E2E suite on the test VM" waits in the queue until the
+  runner is online, tests the signed packages of the build job and powers the VM off at the end.
+
+  What this script does (idempotent):
+  1. PowerShell 7 (pwsh) via winget, if missing.
+  2. Runner in C:\actions-runner: only SYSTEM, Administrators and the runner account may write (project.md).
+  3. Registers the runner for the repository with the label appstart-test-vm and --disableupdate (an update
+     would be lost at every power off; update the base image instead). NOT as a Windows service: the runner
+     must run in the interactive session, otherwise UI Automation sees no windows (D6).
   4. Scheduled task "AppStartRunner": starts run.cmd at logon of the runner account, in its session.
-  5. Scheduled task "AppStartUAT" (elevated, no UAC prompt) pointing to the runner's checkout of
-     tests\e2e\Invoke-Uat.ps1, so the release job always runs the scripts of the tag it tests.
+  5. Scheduled task "AppStartUAT" (elevated, no UAC prompt) on the runner's checkout of tests\e2e\Invoke-Uat.ps1,
+     so the release job runs the e2e scripts of the tag it tests.
+  6. With -TrustCertificate <file.cer>: trusts a self-signed signing certificate (Root and TrustedPublisher),
+     so the signature checks pass for the signed test packages. Not needed for a CA-issued certificate.
 
-  Not done here (needs your password): auto-logon of the runner account. Use Sysinternals Autologon
-  (stores the password as LSA secret, not in plain text): autologon64.exe <user> <domain> <password>
-  or start it and enter the password. Then take the snapshot (powered off or logged on) that the gate
-  reverts to, and set TEST_VM_VMX / TEST_VM_SNAPSHOT in the environment release-vm.
-
-    .\Install-TestVmRunner.ps1 -Token <registration token>
+    .\Install-TestVmRunner.ps1 -Token <registration token> [-TrustCertificate .\signing.cer]
 #>
 param(
     [Parameter(Mandatory)] [string] $Token,
     [string] $RepoUrl = 'https://github.com/trosinde/app-launcher',
     [string] $RunnerName = $env:COMPUTERNAME,
     [string] $RunnerUser = "$env:USERDOMAIN\$env:USERNAME",
-    [string] $RunnerDir = 'C:\actions-runner'
+    [string] $RunnerDir = 'C:\actions-runner',
+    [string] $TrustCertificate
 )
 $ErrorActionPreference = 'Stop'
 
@@ -66,7 +75,7 @@ if (-not (Test-Path (Join-Path $RunnerDir '.runner'))) {
     Push-Location $RunnerDir
     try {
         & .\config.cmd --unattended --url $RepoUrl --token $Token --name $RunnerName `
-            --labels 'appstart-test-vm' --work '_work' --replace
+            --labels 'appstart-test-vm' --work '_work' --replace --disableupdate
         if ($LASTEXITCODE -ne 0) { throw "config.cmd failed ($LASTEXITCODE)." }
     } finally { Pop-Location }
 } else { Write-Host 'Runner already registered.' }
@@ -89,6 +98,16 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hour
 Register-ScheduledTask -TaskName 'AppStartUAT' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 Write-Host "Scheduled task AppStartUAT: $uat (elevated, interactive)."
 
+# ------------------------------------------------------------------ 6. self-signed signing certificate
+if ($TrustCertificate) {
+    $public = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path $TrustCertificate).Path)
+    foreach ($name in 'Root', 'TrustedPublisher') {
+        $store = [Security.Cryptography.X509Certificates.X509Store]::new($name, 'LocalMachine')
+        $store.Open('ReadWrite'); $store.Add($public); $store.Close()
+    }
+    Write-Host "Trusted for signature checks: $($public.Subject) ($($public.Thumbprint))."
+}
+
 $autologon = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon').AutoAdminLogon
 if ($autologon -ne '1') { Write-Warning "Auto-logon is not set up. Set it with Sysinternals Autologon for $RunnerUser, then restart." }
-Write-Host 'Done. Restart the VM, check that the runner is "Idle" under Settings > Actions > Runners, then take the snapshot.'
+Write-Host 'Done. Set up auto-logon, restart, check the runner is "Idle", shut down, then set the disk to Independent + Nonpersistent.'

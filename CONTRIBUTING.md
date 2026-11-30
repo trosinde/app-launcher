@@ -32,7 +32,7 @@ Only the maintainer creates releases:
   maintainer (`workflow_dispatch`, optionally as a dry run without publishing). It never runs for pull
   requests or branch pushes.
 - Before anything is built or published, the full end-to-end suite runs on the maintainer's self-hosted
-  test VM (environment `release-vm`). If it fails, no release is published.
+  test VM (environment `release-vm`, started by hand for the release). If it fails, no release is published.
 - Building, signing and publishing run in the protected environment `release`, which waits for the
   maintainer's approval and accepts only tags `v*`. The signing secrets exist only in this environment.
 

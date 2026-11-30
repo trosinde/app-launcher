@@ -46,21 +46,26 @@ Every probe writes a machine-readable result (JSON) next to its UI output, so th
 All scenarios run without manual clicks on the test VM (Windows 11, VMware Workstation) through tests/e2e/Invoke-Uat.ps1 and the scheduled task "AppStartUAT". The wizard runs as administrator, the TestApp in the interactive session of the real operator account `appstart-user`; both are driven through UI Automation (AutomationIds on every button and list). UI Automation reads texts, so no screenshots are needed for the verdict (screenshots of the operator session came out empty in the last UAT).
 Limit: the operator session must be logged on (auto-logon of the test account on the VM). On a production PC the same suite is not run, because it creates accounts and changes protection; there `verify` and the report are the check.
 
-### D7 Test setup (accepted 30.11.2026; technical details confirmed in spike 5.0)
-Three levels:
-1. **GitHub-hosted runner (windows-latest), every push and PR:** build, unit tests, WPF render and ViewModel tests, probe library with fakes, OpenSpec validation. As today.
-2. **Self-hosted runner on the test VM (Windows 11, VMware Workstation), only as final release test:** full e2e with UI Automation (wizard, learning mode, TestApp/TestHelper probes in the operator session, verify report). It runs only in the release workflow, triggered by a release tag `v*.*.*` (or by hand via `workflow_dispatch` by the maintainer for a dry run), never on pull requests and never on ordinary pushes. The release is published only if this job passes: it is a precondition for building and publishing the release, not an optional extra.
-3. **Optional second VM (Windows 10):** project.md promises Windows 10 and 11. Same suite, same release gate.
+### D7 Test setup (revised 30.11.2026)
+Two places, no more:
+1. **GitHub-hosted runner (windows-latest), every push and PR:** build, unit tests, WPF render and ViewModel tests, probe library with fakes, OpenSpec validation, runner guard.
+2. **One dedicated test VM (Windows 11 Pro, VMware Workstation), only for releases:** full e2e with UI Automation. The dev VM is never used for this; development and testing stay separate machines.
 
-Test VM (decided 30.11.2026): a dedicated clone of the dev VM t-win-dev, never the dev VM itself, because the gate reverts the test VM to its snapshot before every run. Runner account: the auto-logon account trosin. Setup: tests/e2e/Install-TestVmRunner.ps1 (runner in `C:ctions-runner`, task AppStartRunner at logon, task AppStartUAT on the runner checkout).
-Runner on the VM: runs in the interactive session of an auto-logon account, not as a Windows service, otherwise UI Automation sees no windows. The VM cannot reset itself to its snapshot while the runner runs on it, so the reset comes from outside: a separate job on a self-hosted runner on the VMware Workstation host PC (label `appstart-vm-host`) reverts the VM to its snapshot with `vmrun revertToSnapshot` and starts it with `vmrun start` before the test job. The host runner needs no secrets: vmrun works on the local .vmx file (path and snapshot name as variables of the environment `release-vm`).
+Release flow (release.yml), three jobs:
+1. `build` (GitHub-hosted, environment `release` with maintainer approval): build, test and sign once; upload the packages.
+2. `e2e-vm` (self-hosted runner `appstart-test-vm` on the test VM, environment `release-vm`, tags only): download exactly these packages, check them against SHA256SUMS.txt and the signature, run the suites, power the VM off.
+3. `publish` (GitHub-hosted): only if `e2e-vm` passed (and not a dry run), create the GitHub release from the same packages.
+What is tested is what is shipped.
+
+Starting and resetting the test VM: by hand. For a release the maintainer starts the VM; `e2e-vm` waits in the queue until the runner is online (GitHub keeps a queued job up to 24 h). The VM disk is "Independent, Nonpersistent": the power off at the end of the job discards every change, so the next start is clean. No runner and no automation on the host PC. Updating the base image: disk back to "Persistent", update, shut down, "Nonpersistent" again. The runner is registered with `--disableupdate` for that reason.
+Runner on the VM: runs in the interactive session of an auto-logon admin account (not as a Windows service, otherwise UI Automation sees no windows); setup tests/e2e/Install-TestVmRunner.ps1. A self-signed signing certificate is trusted once in the base image (`-TrustCertificate`).
+Dropped: snapshot reset by a runner on the host (vmrun), Windows 10 VM (add later as a second VM with the same setup if needed).
 
 Security (not negotiable): the repository is public. The self-hosted runner SHALL NOT run for any pull request, neither from forks nor from branches of the repository, and not for pushes. Measures:
 - The release workflow has no `pull_request`, `pull_request_target` or `push` (branch) trigger; only `push: tags: v*.*.*` and `workflow_dispatch`.
-- The jobs on the self-hosted runner use a protected environment `release-vm` with required approval by the maintainer and tags restricted to `v*.*.*`.
+- The job on the self-hosted runner uses the protected environment `release-vm`, restricted to tags `v*.*.*`; it runs only after the maintainer approved the `build` job (environment `release`).
 - The runner is registered for this repository only. Runner groups that restrict a runner to one workflow exist only for organizations; the repository belongs to a personal account, so the measures above (no PR or branch trigger, environment `release-vm` with approval, CI guard) carry this alone. If the repository moves to an organization, add a runner group allowed only for release.yml.
 - CI (ci.yml) never uses the label of the self-hosted runner; a check in CI fails if any workflow other than release.yml references it.
-Open, to confirm in spike 5.0: whether level-2 parts without UI (service install, operator probes via CreateProcessWithLogonW) also run on the GitHub-hosted runner, to catch more before the release run.
 
 ### D8 Repository hardening: only the maintainer releases (accepted 30.11.2026)
 State on 30.11.2026 (read via API): release.yml starts only on tag `v*.*.*` or by hand; CI uses `pull_request` (not `pull_request_target`), so forks get no secrets; ruleset "solo-maintainer-main" protects main (PR, squash, required checks, no deletion or force push, bypass only for admins). Not readable from the session: collaborators, Actions settings, environments, secrets, runners.
