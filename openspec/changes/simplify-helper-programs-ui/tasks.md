@@ -27,7 +27,13 @@
 - [ ] 5.2 E2E by UI Automation in the operator session: every probe through AppStart and directly as operator, for TestApp, TestHelper and TestHelper.Blocked; expected results per specs/test-applications; protocol under tests/e2e/uat
 - [ ] 5.3 E2E: verify report contains the section with all applications and helper programs
 
-## 6. Documentation
-- [ ] 6.1 Manual 04-managing-applications ("Other programs" rewritten), 06-verification-after-a-service-visit (new report section), 09-reference (JSON key); screenshots; manual completeness test green
-- [ ] 6.2 docs/funktionsweise.md, docs/sicherheitsmodell.md, tests/e2e/README.md
-- [ ] 6.3 All tests green; archive after add-allowed-child-processes
+## 6. Repository hardening (D8)
+- [ ] 6.0 Maintainer in GitHub settings: tag ruleset "release-tags", environment `release` (and `release-vm`) with required reviewer, signing secrets moved to `release`, approval for all outside collaborators, default workflow permissions read-only, collaborators checked
+- [ ] 6.1 release.yml: jobs use `environment: release`; e2e VM job before build (D7)
+- [ ] 6.2 Verify per specs/release: tag push without admin rejected, release waits for approval, secret empty outside the environment; result in tests/e2e/uat
+
+## 7. Documentation
+- [ ] 7.1 Manual 04-managing-applications ("Other programs" rewritten), 06-verification-after-a-service-visit (new report section), 09-reference (JSON key); screenshots; manual completeness test green
+- [ ] 7.2 docs/funktionsweise.md, docs/sicherheitsmodell.md, tests/e2e/README.md
+- [ ] 7.3 CONTRIBUTING.md and SECURITY.md: release only by the maintainer, tag rules
+- [ ] 7.4 All tests green; archive after add-allowed-child-processes

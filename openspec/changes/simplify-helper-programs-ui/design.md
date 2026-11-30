@@ -59,3 +59,13 @@ Security (not negotiable): the repository is public. The self-hosted runner SHAL
 - The runner is registered in a runner group that is only allowed for the release workflow of this repository.
 - CI (ci.yml) never uses the label of the self-hosted runner; a check in CI fails if any workflow other than release.yml references it.
 Open, to confirm in spike 5.0: whether level-2 parts without UI (service install, operator probes via CreateProcessWithLogonW) also run on the GitHub-hosted runner, to catch more before the release run.
+
+### D8 Repository hardening: only the maintainer releases (accepted 30.11.2026)
+State on 30.11.2026 (read via API): release.yml starts only on tag `v*.*.*` or by hand; CI uses `pull_request` (not `pull_request_target`), so forks get no secrets; ruleset "solo-maintainer-main" protects main (PR, squash, required checks, no deletion or force push, bypass only for admins). Not readable from the session: collaborators, Actions settings, environments, secrets, runners.
+Gaps: tags are not protected; signing secrets are repository secrets; the release job needs no approval.
+Measures (settings in GitHub, done by the maintainer; workflow change in release.yml):
+- Tag ruleset "release-tags": target tag, include `refs/tags/v*`, rules creation, update and deletion restricted, bypass only for the repository admin role.
+- Environment `release`: required reviewer = maintainer, deployment refs restricted to tags `v*`, "prevent self-review" off (solo maintainer). The release job and the VM jobs (D7, environment `release-vm`, same rules) use it.
+- Move SIGNING_PFX_BASE64 and SIGNING_PFX_PASSWORD from repository secrets to environment secrets of `release`; delete the repository secrets.
+- Settings › Actions › General: "Require approval for all outside collaborators"; default workflow permissions read-only.
+- Check collaborators: only the maintainer has write or admin.

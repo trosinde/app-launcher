@@ -10,6 +10,7 @@ Helper programs are hard to find in the wizard today. The list sits behind a mod
 - Learning mode no longer requires a second pass through the wizard (see design.md, decision D2).
 - The verification report (service report) lists every approved application and its helper programs with verification type and state, not only deviations.
 - Test applications (main TestApp, allowed TestHelper, never-allowed TestHelper.Blocked) probe the protected areas; the e2e suite runs every probe through AppStart and directly as operator and asserts the results automatically.
+- Repository hardening: only the maintainer can release (protected `v*` tags, environment `release` with approval, signing secrets only there, approval for workflows of outside contributors). The test VM runs only as release gate, never for pull requests.
 - Manual, docs (how it works, security model) and UI designs are updated.
 - Command line, apps.json format, service behaviour and event IDs stay unchanged.
 
