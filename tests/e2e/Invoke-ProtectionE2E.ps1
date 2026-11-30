@@ -82,6 +82,54 @@ function Wait-DialogWithName([int] $processId, [string] $name, [int] $timeoutSec
     return Wait-Until { Find-DialogWith $processId { param($w) Find-ByName $w $name } } $timeoutSec
 }
 
+if (-not ('AppStartE2E.FileDialog' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+namespace AppStartE2E {
+public static class FileDialog {
+    delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, string l);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+    const uint WM_SETTEXT = 0x000C, BM_CLICK = 0x00F5;
+
+    static string ClassOf(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, sb.Capacity); return sb.ToString(); }
+
+    static bool Below(IntPtr h, IntPtr root, int id) {
+        for (var p = h; p != IntPtr.Zero && p != root; p = GetParent(p)) { if (GetDlgCtrlID(p) == id) return true; }
+        return false;
+    }
+
+    /// Sets the file name (Edit below control 1148, else control 1148 itself) and clicks "Open" (button 1).
+    public static string SetFileName(IntPtr dialog, string path) {
+        var all = new List<IntPtr>();
+        EnumChildWindows(dialog, (h, l) => { all.Add(h); return true; }, IntPtr.Zero);
+        IntPtr edit = IntPtr.Zero, combo = IntPtr.Zero, open = IntPtr.Zero;
+        foreach (var h in all) {
+            var cls = ClassOf(h);
+            if (edit == IntPtr.Zero && cls == "Edit" && Below(h, dialog, 1148)) edit = h;
+            if (combo == IntPtr.Zero && GetDlgCtrlID(h) == 1148) combo = h;
+            if (open == IntPtr.Zero && cls == "Button" && GetDlgCtrlID(h) == 1 && IsWindowVisible(h)) open = h;
+        }
+        var target = edit != IntPtr.Zero ? edit : combo;
+        if (target == IntPtr.Zero) return "no file name window among " + all.Count + " child windows";
+        if (open == IntPtr.Zero) return "no Open button among " + all.Count + " child windows";
+        SendMessage(target, WM_SETTEXT, IntPtr.Zero, path);
+        PostMessage(open, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+        return "ok (" + (edit != IntPtr.Zero ? "Edit" : ClassOf(combo)) + ", " + all.Count + " child windows)";
+    }
+}
+}
+'@
+}
+
 function Select-FileInDialog([int] $processId, [string] $path) {
     # Common file dialog (OpenFileDialog): "File name" edit has AutomationId 1148, "Open" has AutomationId 1.
     $dlg = Wait-Until { Find-DialogWith $processId { param($w) Find-ById $w '1148' } } 30
@@ -95,21 +143,14 @@ function Select-FileInDialog([int] $processId, [string] $path) {
     $field = @($dlg.FindAll('Descendants', $byId)) + @($combo.FindAll('Descendants', $isEdit)) |
         Where-Object { [bool]$_.GetCurrentPropertyValue($UIA::IsValuePatternAvailableProperty) } | Select-Object -First 1
     if (-not $field) {
-        Write-Host "File dialog without ValuePattern on the file name field, using the keyboard. Elements below 1148:"
-        $combo.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
-            Write-Host ("  {0} id='{1}' name='{2}' value={3}" -f $_.Current.ControlType.ProgrammaticName, $_.Current.AutomationId,
-                $_.Current.Name, [bool]$_.GetCurrentPropertyValue($UIA::IsValuePatternAvailableProperty))
-        }
-        Add-Type -AssemblyName System.Windows.Forms
-        $combo.SetFocus()
-        Start-Sleep -Milliseconds 300
-        # SendKeys: + ^ % ~ ( ) { } [ ] are special and go in braces.
-        $keys = [regex]::Replace($path, '[+^%~(){}\[\]]', { param($m) '{' + $m.Value + '}' })
-        [System.Windows.Forms.SendKeys]::SendWait('^a' + $keys)
-        Start-Sleep -Milliseconds 300
-        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        # Windows 11 26200 (rc.3): below 1148 UI Automation shows only Panes without ValuePattern and SetFocus fails.
+        # Win32 instead: WM_SETTEXT on the Edit window below control 1148, then BM_CLICK on "Open" (control 1).
+        $dlgHwnd = [IntPtr]$dlg.Current.NativeWindowHandle
+        $result = [AppStartE2E.FileDialog]::SetFileName($dlgHwnd, $path)
+        Write-Host "File dialog without ValuePattern on the file name field, Win32: $result"
+        if ($result -notlike 'ok*') { throw "File name not set in the file dialog ($result)" }
         if (-not (Wait-Until { -not (Find-DialogWith $processId { param($w) Find-ById $w '1148' }) } 15)) {
-            throw 'File dialog did not close after keyboard input of the file name'
+            throw "File dialog did not close after WM_SETTEXT and BM_CLICK ($result)"
         }
         return
     }
