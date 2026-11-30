@@ -68,6 +68,18 @@ internal sealed class FakeSetupEngine : ISetupEngine
         return ApplyResults;
     }
 
+    /// <summary>Applications "Learn…" saved (design D2), in order.</summary>
+    public List<AppCandidate> SavedApps { get; } = [];
+
+    public List<SetupStepResult> SaveAppResults { get; } = [new("1 application approved, configuration protected", true)];
+
+    public IReadOnlyList<SetupStepResult> SaveApp(AppCandidate app)
+    {
+        SavedApps.Add(app);
+        LearnCalls.Add("save:" + app.Id);
+        return SaveAppResults;
+    }
+
     public VerifyReport Verify()
     {
         VerifyCalls++;
@@ -244,9 +256,6 @@ internal sealed class FakeUi : IUiServices
         return ConfirmAnswers.Count > 0 && ConfirmAnswers.Dequeue();
     }
 
-    /// <summary>What the "user" does in the helpers dialog; default: close with "Cancel".</summary>
-    public Func<HelpersViewModel, bool> OnHelpers { get; set; } = _ => false;
-
     public Action<LearnViewModel> OnLearn { get; set; } = vm => vm.CancelCommand.Execute(null);
 
     public Func<LearnResultViewModel, bool> OnLearnResult { get; set; } = vm =>
@@ -254,8 +263,6 @@ internal sealed class FakeUi : IUiServices
         vm.DiscardCommand.Execute(null);
         return false;
     };
-
-    public bool ShowHelpers(HelpersViewModel viewModel) => OnHelpers(viewModel);
 
     public void ShowLearn(LearnViewModel viewModel) => OnLearn(viewModel);
 

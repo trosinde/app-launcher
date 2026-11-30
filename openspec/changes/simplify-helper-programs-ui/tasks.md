@@ -6,10 +6,10 @@
 - [x] 1.2 docs/ui-designs/Verify with the section "Approved applications and helper programs" (D4)
 
 ## 2. Setup
-- [ ] 2.1 Move list, Add EXE…, Remove, Update checksum from HelpersViewModel into the application item of the wizard; remove HelpersWindow
-- [ ] 2.2 Derive childProcesses from the list and the check box "All other programs allowed" (D1)
-- [ ] 2.3 "Learn…" per D2; LearnWindow and LearnResultWindow unchanged, result lands in the inline list
-- [ ] 2.4 SetupTexts; render and ViewModel tests for every scenario in specs/installation
+- [x] 2.1 Move list, Add EXE…, Remove, Update checksum from HelpersViewModel into the application item of the wizard; remove HelpersWindow
+- [x] 2.2 Derive childProcesses from the list and the check box "All other programs allowed" (D1)
+- [x] 2.3 "Learn…" per D2; LearnWindow and LearnResultWindow unchanged, result lands in the inline list
+- [x] 2.4 SetupTexts; render and ViewModel tests for every scenario in specs/installation
 
 ## 3. Verification report
 - [ ] 3.1 Verifier collects the approved applications and helper programs; VerifyReportWriter writes the HTML section and the JSON key `applications` (D4)

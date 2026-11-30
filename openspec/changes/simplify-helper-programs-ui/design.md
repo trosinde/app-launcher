@@ -18,6 +18,7 @@ apps.json keeps the field `childProcesses`; only the wizard derives it.
 Learning mode needs the application approved, because the service must really start it.
 Proposal: "Learn…" first saves the current application (same steps as "Next" for this one application: apps.json, protection, shortcut, verify), then starts learning mode. If saving fails, learning mode does not start and the error is shown in the protection section.
 Alternative: keep the button disabled until the application is saved, with the hint why. Simpler, but needs the second pass again.
+Implemented (task 2.3): "Learn…" runs the apply steps for this one application (engine `SaveApp`: apps.json, protection, shortcut, service; the other approved applications and the operators stay unchanged). It does not run `verify` separately; the wizard runs it at the end as before, and `verify` can be run at any time.
 
 ### D3 Layout
 Step 1, section "Protection for <application>", below data folder and registry key:

@@ -247,6 +247,12 @@ public interface ISetupEngine
     /// <summary>Applies the request (adds/updates apps, keeps released apps that are still listed, removes the others).</summary>
     IReadOnlyList<SetupStepResult> Apply(SetupRequest request, IProgress<string>? progress = null);
 
+    /// <summary>
+    /// Saves one application before the wizard is finished ("Learn…", change simplify-helper-programs-ui D2): same
+    /// steps as <see cref="Apply"/> for this application; the other approved applications and the operators stay as they are.
+    /// </summary>
+    IReadOnlyList<SetupStepResult> SaveApp(AppCandidate app);
+
     VerifyReport Verify();
 
     string WriteReport(VerifyReport report);

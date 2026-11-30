@@ -111,44 +111,48 @@ The Windows console window (`conhost.exe` from `C:\Windows\System32`) is always 
 
 ### In the wizard
 
-In step 1, the column "Other programs" shows the mode of each application, e.g. "2 allowed", "blocked" or "all allowed". Under "Protection for …", choose one of the following for "Other programs":
+In step 1, the column "Helper programs" shows for each application how many helper programs it may start, e.g. "2 allowed", "none (all blocked)" or "all allowed". Only the application itself gets an AppStart shortcut; helper programs are only allowed, they get no shortcut and are never started by the launcher.
 
-- "Blocked (recommended)": note "Application … cannot start other programs."
-- "Allowed helper programs only": note "Only programs on the list may start from …. The service ends all others immediately." Next to it, "Helper programs (2)…" opens the list. As long as it is empty, it shows "Add at least one helper program ("Helper programs…") or choose "Blocked"." and "Next" stays disabled.
-- "All allowed (unsafe)": only after the confirmation "Allow all other programs?" with the text "Application A may then start any program, including a command prompt with admin rights. Operators can use this to bypass the protection. Only after careful consideration and with a note in the Service and Security Manual." Afterwards the note "Application A may start any program, including a command prompt with admin rights."
+Under "Protection for …", below data folder and registry key, the section "Helper programs" shows the list directly, with the line "Application A may start only these programs. The service ends all others immediately." There is no mode to choose and no extra window: the list decides.
 
-The changes only take effect when you complete the wizard with "Next".
+- Empty list: one line "No helper programs (all blocked)" and the note "Empty list: Application A cannot start other programs. "Learn…" saves Application A first, then records which programs it starts." This is the default.
+- At least one entry: only these programs may start, note "Only programs on the list may start from Application A. Helper programs get no shortcut and run with admin rights."
+- Check box "All other programs allowed (unsafe, asks for confirmation)": only after the confirmation "Allow all other programs?" with the text "Application A may then start any program, including a command prompt with admin rights. Operators can use this to bypass the protection. Only after careful consideration and with a note in the Service and Security Manual." Afterwards the note "Application A may start any program, including a command prompt with admin rights." Unchecking it brings the list back.
 
-![Setup step 1: other programs "Allowed helper programs only", one helper program allowed](images/setup-weitere-programme.png)
-
-**Dialog "Allowed helper programs – Application A".** Heading "Allowed helper programs", below it "Application A may start these programs. They then also run with admin rights. The service ends any other program immediately and logs it." The list shows the "Program", its "Verification" and its "State":
+Two buttons fill the list, side by side above it: "Add EXE…" (file dialog, several files at once) and "Learn…" (learning mode, see below). The list shows the "Program", its "Verification" and its "State":
 
 | State | Meaning |
 |---|---|
-| "OK" | File present, signature or checksum matches. |
-| "New checksum" | The file has changed, usually after an update. "Update checksum" records it again (for the selected entries, otherwise for all with SHA-256). |
+| "OK" | File present, signature matches. |
+| "Not signed" | File present, checksum (SHA-256) matches. After an update it changes to "New checksum". |
+| "New checksum" | The file has changed, usually after an update. "Update checksum" records it again (for the checked entries, otherwise for all with SHA-256). |
 | "File missing" | Program uninstalled or moved. Remove it or add it again. |
 | "Verification failed" | Signature invalid or file not readable. Remove it and add it again. |
 
-Buttons: "Add EXE…", "Start learning mode…", "Update checksum", "Remove" (selected entries). If a program is not signed, the yellow note "Updater.exe is not signed" appears with "After every update of the application the checksum no longer matches and the start is blocked. Then click "Update checksum" here." At the bottom: "Only programs from folders that operators cannot write to are allowed. Command prompt, PowerShell, Explorer and script hosts only with explicit confirmation."
+Below the list: "Update checksum" and "Remove" (checked entries). Removing the last entry blocks all other programs again. Warnings appear inline under the list: if a program is not signed, the yellow note "Updater.exe is not signed" with "After every update of the application the checksum no longer matches and the start is blocked. Then click "Update checksum" here." At the bottom: "Only programs from folders that operators cannot write to are allowed. Command prompt, PowerShell, Explorer and script hosts only with explicit confirmation."
 
-- If you select a shell, the dialog asks "Allow cmd.exe?" with "This is a shell or a script host. Whoever operates the application can use it to start any program with admin rights."
+- If you select a shell, the wizard asks "Allow cmd.exe?" with "This is a shell or a script host. Whoever operates the application can use it to start any program with admin rights."
 - If the program is located in a folder that operators can write to: "Export.exe cannot be allowed: operators can write to its folder. Install the program in a protected folder."
 
-"Apply" returns the list to the wizard, "Cancel" discards the changes in the dialog.
+The changes take effect when you complete the wizard with "Next", except what "Learn…" has already saved.
 
-![Dialog "Allowed helper programs" with an unsigned helper program](images/hilfsprogramme.png)
+![Setup step 1: application A with two helper programs in the inline list](images/setup-weitere-programme.png)
 
 ### Learning mode: finding helper programs
 
 Which programs an application needs is often not known. Learning mode records it: for a limited time, the service ends nothing for this application but records every started program (event 1102). Afterwards the configured mode applies again, even in an application that is still running.
 
-Learning mode is only possible once the application is set up. Otherwise the dialog reports "Learning mode is only possible once Application A is set up. Finish the wizard first, then open this again."
+Learning mode needs the application approved, because the service must really start it. "Learn…" therefore first saves the application, in the same pass, without finishing the wizard: approval in `apps.json`, data folder and registry key, shortcut, service. The other applications in the list and the operators stay as they are until "Next".
 
-1. In the dialog "Allowed helper programs", click "Start learning mode…". "Learning mode – Application A" opens with the heading "Learning mode running" and the text "Start Application A now through its shortcut and use all functions that need helper programs: export, print, update, help." At the top right, "ends automatically in" counts down from 30:00.
+- If the data folder or registry key is not valid yet: "Application A cannot be saved yet: correct the data folder and registry key first."
+- If saving fails, learning mode does not start: "Application A could not be saved, learning mode was not started: …" with the reason.
+- After saving: "Application A is saved and approved. "Cancel" keeps it approved; finish the wizard to apply the other settings." Below the application list: "Already saved by "Learn…": Application A. "Cancel" keeps these applications approved." To withdraw it again, remove it in the wizard and finish, or use `remove`.
+
+1. Under "Helper programs", click "Learn…". "Learning mode – Application A" opens with the heading "Learning mode running" and the text "Start Application A now through its shortcut and use all functions that need helper programs: export, print, update, help." At the top right, "ends automatically in" counts down from 30:00.
 2. The yellow note "During learning mode the protection for Application A is weaker." "Programs are not ended, only recorded. Do not leave the PC unattended meanwhile." applies literally.
 3. The list "Recorded programs" shows "Starts" and "Last" per program, initially "Nothing recorded yet."
-4. "End learning mode" (or expiry of the time) leads to "Apply suggestions". "Cancel, apply nothing" ends learning mode and deletes the recording. If learning mode cannot start, the dialog shows "Learning mode could not be started: …" with the reason.
+4. "End learning mode" (or expiry of the time) leads to "Apply suggestions". "Cancel, apply nothing" ends learning mode and deletes the recording. If learning mode cannot start, the wizard shows "Learning mode could not be started: …" with the reason.
+
 
 ![Learning mode running: two recorded programs, remaining time at the top right](images/lernmodus.png)
 
@@ -162,7 +166,7 @@ Learning mode is only possible once the application is set up. Otherwise the dia
 | "command prompt – manual only", "shell or script host – manual only" | not selectable |
 | "folder writable by operators" | not selectable |
 
-At the bottom: "Command prompt, PowerShell, Explorer and script hosts are never suggested. Whoever still needs them adds them by hand in "Allowed helper programs" and confirms the warning." "Apply 2 programs" (for one: "Apply 1 program") adds the checked programs to the list, "Discard" adds nothing; both delete the recording. If nothing was recorded: "Nothing was recorded. Was the application started through its shortcut during learning mode?"
+At the bottom: "Command prompt, PowerShell, Explorer and script hosts are never suggested. Whoever still needs them adds them by hand with "Add EXE…" under "Helper programs" and confirms the warning." "Apply 2 programs" (for one: "Apply 1 program") adds the checked programs to the list, "Discard" adds nothing; both delete the recording. If nothing was recorded: "Nothing was recorded. Was the application started through its shortcut during learning mode?"
 
 ![Apply suggestions: helper program checked, cmd.exe not selectable](images/lernergebnis.png)
 

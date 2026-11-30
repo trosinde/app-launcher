@@ -50,44 +50,40 @@ public static class SetupTexts
     public const string LoadFailedFormat = "The existing configuration could not be read: {0}";
     public const string InspectFailedFormat = "{0} cannot be added: {1}";
 
-    // ------------------------------------------------------------------ Step 1: other programs (docs/ui-designs/Main, add-allowed-child-processes)
-    public const string AppsColumnChildren = "Other programs";
-    public const string ChildrenLabel = "Other programs";
-    public const string ChildModeBlocked = "Blocked (recommended)";
-    public const string ChildModeAllowlist = "Allowed helper programs only";
-    public const string ChildModeAll = "All allowed (unsafe)";
-    public const string ChildSummaryBlocked = "blocked";
-    public const string ChildSummaryAllowlistFormat = "{0} allowed";
-    public const string ChildSummaryAll = "all allowed";
-    public const string ButtonHelpersFormat = "Helper programs ({0})…";
-    public const string ChildHintBlocked = "Application {0} cannot start other programs.";
-    public const string ChildHintAllowlistFormat = "Only programs on the list may start from {0}. The service ends all others immediately.";
-    public const string ChildHintAllFormat = "{0} may start any program, including a command prompt with admin rights.";
-    public const string ChildAllowlistEmpty = "Add at least one helper program (\"Helper programs…\") or choose \"Blocked\".";
-    public const string ConfirmAllHeading = "Allow all other programs?";
-    public const string ConfirmAllTextFormat = "{0} may then start any program, including a command prompt with admin rights. Operators can use this to bypass the protection. Only after careful consideration and with a note in the Service and Security Manual.";
-
-    // ------------------------------------------------------------------ Dialog "Allowed helper programs" (docs/ui-designs/Helpers)
-    public const string HelpersTitleFormat = "Allowed helper programs – {0}";
-    public const string HelpersHeading = "Allowed helper programs";
-    public const string HelpersIntroFormat = "{0} may start these programs. They then also run with admin rights. The service ends any other program immediately and logs it.";
+    // ------------------------------------------------------------------ Step 1: helper programs (docs/ui-designs/Main, simplify-helper-programs-ui)
+    public const string AppsColumnChildren = "Helper programs";
+    public const string HelpersHeading = "Helper programs";
+    public const string HelpersExplanationFormat = "{0} may start only these programs. The service ends all others immediately.";
+    public const string HelpersEmpty = "No helper programs (all blocked)";
     public const string HelpersColumnProgram = "Program";
     public const string HelpersColumnCheck = "Verification";
     public const string HelpersColumnState = "State";
+    public const string ButtonLearn = "Learn…";
+    public const string ButtonRehash = "Update checksum";
+    public const string AllowAllChildren = "All other programs allowed (unsafe, asks for confirmation)";
+    public const string ChildSummaryBlocked = "none (all blocked)";
+    public const string ChildSummaryAllowlistFormat = "{0} allowed";
+    public const string ChildSummaryAll = "all allowed";
+    public const string ChildHintBlockedFormat = "Empty list: {0} cannot start other programs. \"Learn…\" saves {0} first, then records which programs it starts.";
+    public const string ChildHintAllowlistFormat = "Only programs on the list may start from {0}. Helper programs get no shortcut and run with admin rights.";
+    public const string ChildHintAllFormat = "{0} may start any program, including a command prompt with admin rights.";
+    public const string ConfirmAllHeading = "Allow all other programs?";
+    public const string ConfirmAllTextFormat = "{0} may then start any program, including a command prompt with admin rights. Operators can use this to bypass the protection. Only after careful consideration and with a note in the Service and Security Manual.";
     public const string HelperStateOk = "OK";
+    public const string HelperStateNotSigned = "Not signed";
     public const string HelperStateRenew = "New checksum";
     public const string HelperStateMissing = "File missing";
     public const string HelperStateInvalid = "Verification failed";
-    public const string ButtonLearnStart = "Start learning mode…";
-    public const string ButtonRehash = "Update checksum";
-    public const string ButtonApply = "Apply";
     public const string HelpersUnsignedFormat = "{0} is not signed";
     public const string HelpersUnsignedText = "After every update of the application the checksum no longer matches and the start is blocked. Then click \"Update checksum\" here.";
     public const string HelpersFooter = "Only programs from folders that operators cannot write to are allowed. Command prompt, PowerShell, Explorer and script hosts only with explicit confirmation.";
     public const string HelperWritableFormat = "{0} cannot be allowed: operators can write to its folder. Install the program in a protected folder.";
     public const string ConfirmShellHeadingFormat = "Allow {0}?";
     public const string ConfirmShellText = "This is a shell or a script host. Whoever operates the application can use it to start any program with admin rights.";
-    public const string LearnNeedsReleaseFormat = "Learning mode is only possible once {0} is set up. Finish the wizard first, then open this again.";
+    public const string LearnSaveInvalidFormat = "{0} cannot be saved yet: correct the data folder and registry key first.";
+    public const string LearnSaveFailedFormat = "{0} could not be saved, learning mode was not started: {1}";
+    public const string LearnSavedFormat = "{0} is saved and approved. \"Cancel\" keeps it approved; finish the wizard to apply the other settings.";
+    public const string SavedByLearnFormat = "Already saved by \"Learn…\": {0}. \"Cancel\" keeps these applications approved.";
 
     // ------------------------------------------------------------------ Dialog "Learning mode running" (docs/ui-designs/Learn)
     public const string LearnTitleFormat = "Learning mode – {0}";
@@ -113,7 +109,7 @@ public static class SetupTexts
     public const string LearnHintShell = "shell or script host – manual only";
     public const string LearnHintCmd = "command prompt – manual only";
     public const string LearnHintWritable = "folder writable by operators";
-    public const string LearnResultFooter = "Command prompt, PowerShell, Explorer and script hosts are never suggested. Whoever still needs them adds them by hand in \"Allowed helper programs\" and confirms the warning.";
+    public const string LearnResultFooter = "Command prompt, PowerShell, Explorer and script hosts are never suggested. Whoever still needs them adds them by hand with \"Add EXE…\" under \"Helper programs\" and confirms the warning.";
     public const string ButtonDiscard = "Discard";
     public const string ButtonTakeOverFormat = "Apply {0} programs";
     public const string ButtonTakeOverOne = "Apply 1 program";

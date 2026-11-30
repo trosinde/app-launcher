@@ -53,8 +53,8 @@ public sealed class RenderTests
         var view = (WizardView)window.Content;
         Offscreen(window, view, 960, 600);
         window.Show();
-        await WpfHost.SettleAsync();
-        Assert.Equal(2, vm.Apps.Count); // InitializeAsync ran on Loaded
+        // InitializeAsync runs on Loaded and loads on the thread pool: wait for it, do not count on a few yields.
+        await WpfHost.WaitUntilAsync(() => vm.Apps.Count == 2 && !vm.IsBusy);
         vm.Apps.Add(new AppItemViewModel(
             new AppCandidate(@"C:\Program Files\AppStart\TestApp\AppStart.TestApp.exe", "AppStart TestApp", "appstart-testapp",
                 IntegrityCheck.Signature, new string('C', 40), null, null, null),
@@ -186,15 +186,31 @@ public sealed class RenderTests
         var (window, view, vm) = await OpenWizardAsync(engine);
         try
         {
+            // simplify-helper-programs-ui (docs/ui-designs/Main): the list is inline, no mode box, no extra window.
             Assert.Equal("2 allowed", vm.Apps[0].ChildSummary);
-            Assert.Equal("blocked", vm.Apps[1].ChildSummary);
-            Assert.True(((Button)view.FindName("HelpersButton")).IsVisible);
-            Assert.Equal("Helper programs (2)…", ((Button)view.FindName("HelpersButton")).Content);
+            Assert.Equal("none (all blocked)", vm.Apps[1].ChildSummary);
+            Assert.Null(view.FindName("ChildModeBox"));
+            Assert.Null(view.FindName("HelpersButton"));
+            Assert.True(((Border)view.FindName("HelperListCard")).IsVisible);
+            Assert.Equal(2, ((ItemsControl)view.FindName("HelperList")).Items.Count);
+            Assert.True(((Button)view.FindName("HelperAddButton")).IsVisible);
+            Assert.True(((Button)view.FindName("HelperLearnButton")).IsVisible);
+            Assert.Equal("Application A may start only these programs. The service ends all others immediately.",
+                ((TextBlock)view.FindName("HelpersExplanation")).Text);
+            Assert.False(((CheckBox)view.FindName("AllowAllBox")).IsChecked);
             WpfHost.SavePng(view, "wizard-1-apps-children.png");
+            ((ScrollViewer)view.FindName("AppsScroll")).ScrollToBottom();
+            await WpfHost.SettleAsync();
+            WpfHost.SavePng(view, "wizard-1-apps-children-list.png");
 
+            // Empty list: one line, the buttons stay
             vm.SelectedApp = vm.Apps[1];
             await WpfHost.SettleAsync();
-            Assert.False(((Button)view.FindName("HelpersButton")).IsVisible); // blocked: no list
+            Assert.False(((Border)view.FindName("HelperListCard")).IsVisible);
+            Assert.True(((TextBlock)view.FindName("HelpersEmptyText")).IsVisible);
+            Assert.True(((Button)view.FindName("HelperAddButton")).IsVisible);
+            Assert.True(((Button)view.FindName("HelperLearnButton")).IsVisible);
+            WpfHost.SavePng(view, "wizard-1-apps-children-empty.png");
         }
         finally
         {
@@ -203,22 +219,26 @@ public sealed class RenderTests
     });
 
     [Fact(SkipUnless = nameof(TestPlatform.IsWindows), SkipType = typeof(TestPlatform), Skip = Skip)]
-    public Task Helpers_Render() => WpfHost.RunAsync(async () =>
+    public Task Wizard_HelperWarningsRenderInline() => WpfHost.RunAsync(async () =>
     {
-        var engine = new FakeSetupEngine();
+        var engine = DesignEngine();
         engine.Changed.Add(Updater);
-        var app = new AppItemViewModel(new AppCandidate(@"C:\A\AppA.exe", "Application A", "appa", IntegrityCheck.Signature, new string('A', 40), null, null, null,
-            ChildProcessMode.Allowlist, DesignHelpers()), true, true);
-        var vm = new HelpersViewModel(engine, new FakeUi(), app);
-        vm.Items[0].IsChecked = true;
-        var window = new HelpersWindow(vm);
-        Offscreen(window, (FrameworkElement)window.Content, 960, 640);
-        window.Show();
+        engine.Snapshot = engine.Snapshot with
+        {
+            Apps = [engine.Snapshot.Apps[0] with { ChildProcesses = ChildProcessMode.Allowlist, AllowedChildren = DesignHelpers() }, engine.Snapshot.Apps[1]],
+        };
+        var (window, view, vm) = await OpenWizardAsync(engine);
         try
         {
+            var helpers = vm.Apps[0].Helpers!;
+            Assert.Equal(SetupTexts.HelperStateRenew, helpers.Items[1].State);
+            Assert.Equal("Updater.exe is not signed", helpers.UnsignedWarning);
+            helpers.ErrorMessage = "Export2.exe cannot be allowed: operators can write to its folder. Install the program in a protected folder.";
             await WpfHost.SettleAsync();
-            Assert.Equal(2, ((ItemsControl)window.FindName("HelperList")).Items.Count);
-            WpfHost.SavePng((FrameworkElement)window.Content, "wizard-helpers.png");
+            Assert.True(((TextBlock)view.FindName("HelperError")).IsVisible);
+            ((ScrollViewer)view.FindName("AppsScroll")).ScrollToBottom();
+            await WpfHost.SettleAsync();
+            WpfHost.SavePng(view, "wizard-1-apps-children-warnings.png");
         }
         finally
         {
