@@ -13,6 +13,29 @@ public sealed class VerifyViewModelTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    // simplify-helper-programs-ui (D4): list "Approved applications and helper programs" in the verify view.
+    [Fact]
+    public async Task Run_ShowsTheApprovedApplicationsAndHelperPrograms()
+    {
+        var vm = new VerifyViewModel(_engine, _ui);
+        Assert.False(vm.HasPrograms);
+
+        await vm.RunAsync();
+
+        Assert.True(vm.HasPrograms);
+        Assert.Equal(
+            ["Application A (appa)", "Export.exe", "Updater.exe", "Application B (appb)", "No helper programs: all other programs blocked"],
+            vm.Programs.Select(p => p.Title));
+        Assert.Equal(["Main application, shortcut", "Helper program", "Helper program", "Main application, shortcut", ""], vm.Programs.Select(p => p.Role));
+        Assert.Equal(["Signature", "Signature", "SHA-256", "SHA-256", ""], vm.Programs.Select(p => p.Verification));
+        Assert.Equal(["OK", "OK", "OK", "OK", ""], vm.Programs.Select(p => p.StateText));
+
+        _engine.Report = _engine.Report with { Applications = null };
+        await vm.RepeatCommand.ExecuteAsync(null);
+        Assert.False(vm.HasPrograms);
+        Assert.Empty(vm.Programs);
+    }
+
     [Fact]
     public async Task Run_ShowsRowsBadgeAndSavesReport()
     {

@@ -172,7 +172,17 @@ internal sealed class FakeSetupEngine : ISetupEngine
                 deviation ? CheckOutcome.Deviation : CheckOutcome.Passed,
                 deviation ? (i == 2 ? ["appstart-user is a member of Administrators"] : ["LABOR\\bediener01 can read the key"]) : []);
         }).ToList();
-        return new VerifyReport(new DateTimeOffset(2026, 11, 15, 10, 42, 0, TimeSpan.Zero), "LAB-PC-014", "LABOR\\service", "0.1.0", checks);
+        // simplify-helper-programs-ui (D4): applications as in docs/ui-designs/Verify.
+        ApprovedApplication[] applications =
+        [
+            new("appa", "Application A", @"C:\Program Files\Vendor\AppA\AppA.exe", IntegrityCheck.Signature, ProgramState.Ok, ChildProcessMode.Allowlist,
+            [
+                new(@"C:\Program Files\Vendor\AppA\Export.exe", IntegrityCheck.Signature, ProgramState.Ok),
+                new(@"C:\Program Files\Vendor\AppA\Updater.exe", IntegrityCheck.Sha256, ProgramState.Ok),
+            ]),
+            new("appb", "Application B", @"C:\Program Files\Vendor\AppB\AppB.exe", IntegrityCheck.Sha256, ProgramState.Ok, ChildProcessMode.Blocked, []),
+        ];
+        return new VerifyReport(new DateTimeOffset(2026, 11, 15, 10, 42, 0, TimeSpan.Zero), "LAB-PC-014", "LABOR\\service", "0.1.0", checks, applications);
     }
 
     public static string Plain(SecureString s)

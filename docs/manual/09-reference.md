@@ -305,7 +305,7 @@ AppStart.Setup.exe verify [--report "<path>"] [--ui]
 | `--report <path>` | Additional location for the verification report (HTML). |
 | `--ui` | Open the verification view (Start menu entry "AppStart – Verify setup"). |
 
-The report is always saved under `C:\ProgramData\AppStart\Reports\verify-<YYYY-MM-DD-hhmmss>.html` and `.json`; `--report` also copies the HTML file. With `--ui`, `--report` is ignored; the verification view offers "Save report as". Checks, output and deviations: [Verification after a service visit](06-verification-after-a-service-visit.md).
+The report is always saved under `C:\ProgramData\AppStart\Reports\verify-<YYYY-MM-DD-hhmmss>.html` and `.json`; `--report` also copies the HTML file. With `--ui`, `--report` is ignored; the verification view offers "Save report as". Checks, output and deviations: [Verification after a service visit](06-verification-after-a-service-visit.md). Format of the JSON file: [Verification report JSON](#verification-report-json).
 
 Examples:
 
@@ -455,6 +455,46 @@ Path: `C:\ProgramData\AppStart\apps.json`. Only SYSTEM and Administrators can re
 Unknown fields, comments and commas after the last element are not allowed; the file is then invalid.
 
 **Version 1.** Installations from before other programs existed have `"version": 1` and, per application, `allowChildProcesses` instead of `childProcesses`. The service still reads version 1: `false` (or missing) acts like `blocked`, `true` like `all`. The first change by the setup (e.g. `rehash`, wizard) writes version 2 with the same mode. In version 2, `allowChildProcesses` is an error; in version 1, `childProcesses` and `allowedChildren` are errors.
+
+<a id="verification-report-json"></a>
+## Verification report JSON
+
+Every verification also saves `C:\ProgramData\AppStart\Reports\verify-<YYYY-MM-DD-hhmmss>.json` with the same details as the HTML report:
+
+```json
+{
+  "createdAt": "2026-11-15T10:42:07+01:00",
+  "computer": "PC-014",
+  "technician": "PC-014\\service",
+  "version": "0.2.0",
+  "checks": [
+    { "id": "hilfsprogramme", "title": "Helper programs per app", "expected": "…", "outcome": "Passed", "findings": [] }
+  ],
+  "deviations": 0,
+  "exitCode": 0,
+  "applications": [
+    {
+      "appId": "app-a",
+      "name": "App A",
+      "exe": "C:\\Program Files\\Vendor\\AppA\\AppA.exe",
+      "check": "signature",
+      "state": "Ok",
+      "childProcesses": "allowlist",
+      "helpers": [
+        { "path": "C:\\Program Files\\Vendor\\AppA\\Export.exe", "check": "signature", "state": "Ok" },
+        { "path": "C:\\Program Files\\Vendor\\AppA\\Updater.exe", "check": "sha256", "state": "Ok" }
+      ]
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `createdAt`, `computer`, `technician`, `version` | Date and time, computer, signed-in account, AppStart version |
+| `checks` | One entry per check with `id` (anchor in [Verification after a service visit](06-verification-after-a-service-visit.md)), `title`, `expected`, `outcome` (`Passed` or `Deviation`) and `findings` |
+| `deviations`, `exitCode` | Number of checks with a deviation; exit code of `verify` (0 only without deviation) |
+| `applications` | The table "Approved applications and helper programs": one entry per approved application with `appId`, `name`, `exe`, `check` (`signature` or `sha256`, as in `apps.json`), `state` (`Ok` or `Deviation`), `childProcesses` (`blocked`, `allowlist` or `all`) and `helpers`. `helpers` lists every allowed helper program with `path`, `check` and `state`; it is empty for `blocked` ("No helper programs: all other programs blocked") and `all` ("All other programs allowed"). Informational: whether the verification passed is decided by `checks`. |
 
 ## Paths
 

@@ -187,6 +187,22 @@ public static class SetupTexts
     public const string VerifyCommand = "AppStart.Setup.exe verify";
     public const string PassedBoxTitle = "Setup matches the expected state";
     public const string PassedBoxFormat = "All {0} checks passed. The service visit can be closed.";
+    // Verify view: list of approved applications and helper programs (simplify-helper-programs-ui, D4)
+    public const string ProgramsHeading = "Approved applications and helper programs";
+    public const string ProgramsColumnProgram = "Program";
+    public const string ProgramsColumnRole = "Role";
+    public const string ProgramsColumnCheck = "Verification";
+    public const string ProgramsColumnState = "State";
+
+    /// <summary>{0}: application name, {1}: AppId.</summary>
+    public const string ProgramMainFormat = "{0} ({1})";
+    public const string ProgramRoleMain = "Main application, shortcut";
+    public const string ProgramRoleHelper = "Helper program";
+    public const string ProgramStateOk = "OK";
+    public const string ProgramStateDeviation = "Deviation";
+    public const string ProgramNoHelpers = "No helper programs: all other programs blocked";
+    public const string ProgramAllAllowed = "All other programs allowed";
+
     public const string SignatureTechnician = "Signature service technician";
     public const string SignatureCustomer = "Signature customer";
     public const string ButtonPrint = "Print report";
