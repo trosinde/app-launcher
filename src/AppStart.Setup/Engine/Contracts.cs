@@ -84,7 +84,8 @@ public interface IAccountService
     /// Enabled local user accounts that are members of the Administrators (also through nested groups) and have an
     /// empty password, or whose password could not be checked (fail closed). Spec fix-wizard-findings
     /// "Administrators with password". Each check is one network logon with an empty password; for an account with
-    /// a password it counts as one failed logon.
+    /// a password it counts as one failed logon. With stored results it runs at most once per account and password
+    /// change (spec fix-admin-password-lockout).
     /// </summary>
     IReadOnlyList<AdminPasswordFinding> FindAdministratorsWithoutPassword();
 }

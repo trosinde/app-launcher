@@ -35,6 +35,9 @@ public sealed record SetupPaths(string InstallDir, string ConfigPath, string Rep
     /// <summary>learn.json next to apps.json (design D3).</summary>
     public string LearnStatePath => Path.Combine(Path.GetDirectoryName(ConfigPath)!, "learn.json");
 
+    /// <summary>Stored results of "Administrators with password" next to apps.json (fix-admin-password-lockout).</summary>
+    public string AdminPasswordChecksPath => Path.Combine(Path.GetDirectoryName(ConfigPath)!, Accounts.AdminPasswordCheckStore.FileName);
+
     /// <summary>Learn\ next to apps.json: recordings of the service.</summary>
     public string LearnDirectory => Path.Combine(Path.GetDirectoryName(ConfigPath)!, "Learn");
 
@@ -832,6 +835,7 @@ public sealed class SetupEngine(
         Try(results, SetupEngineTexts.UninstallConfig, () =>
         {
             File.Delete(paths.ConfigPath);
+            File.Delete(paths.AdminPasswordChecksPath); // spec fix-admin-password-lockout "Uninstall"
             stateStore.Save(new SetupState());
         });
 

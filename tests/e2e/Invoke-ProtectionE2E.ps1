@@ -87,7 +87,13 @@ function Select-FileInDialog([int] $processId, [string] $path) {
     $dlg = Wait-Until { Find-DialogWith $processId { param($w) Find-ById $w '1148' } } 30
     if (-not $dlg) { throw 'File dialog does not appear' }
     Start-Sleep -Milliseconds 500
-    (Find-ById $dlg '1148').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($path)
+    # Windows 11 26200: AutomationId 1148 is the "File name" combo box (no ValuePattern); the edit control inside
+    # it carries the same AutomationId. Take the first element with 1148 that supports ValuePattern.
+    $byId = New-Object System.Windows.Automation.PropertyCondition($UIA::AutomationIdProperty, '1148')
+    $field = $dlg.FindAll('Descendants', $byId) |
+        Where-Object { [bool]$_.GetCurrentPropertyValue($UIA::IsValuePatternAvailableProperty) } | Select-Object -First 1
+    if (-not $field) { throw 'File name field with ValuePattern not found in the file dialog' }
+    $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($path)
     $open = $dlg.FindFirst('Children', (New-Object System.Windows.Automation.AndCondition(
         (New-Object System.Windows.Automation.PropertyCondition($UIA::AutomationIdProperty, '1')),
         (New-Object System.Windows.Automation.PropertyCondition($UIA::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))))

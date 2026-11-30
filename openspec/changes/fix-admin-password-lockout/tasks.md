@@ -1,0 +1,11 @@
+## 1. Stored results
+- [x] 1.1 Pure decision logic: per enabled administrator use the stored result if SID and password-last-set match, otherwise logon; store only "has a password"; drop entries of accounts no longer listed; unit tests
+- [x] 1.2 Store admin-password-checks.json: load (missing, invalid, unknown version, writable by others → empty), save via WriteProtectedFile; unit tests
+- [x] 1.3 AccountService uses the store; SetupComposition wires it; uninstall removes the file; tests
+
+## 2. Test script
+- [x] 2.1 Invoke-ProtectionE2E.ps1: set the file name through the edit control inside the combo box (Windows 11 26200)
+
+## 3. Completion
+- [x] 3.1 Manual chapter 06: at most one failed logon per administrator and password change; completeness test green
+- [ ] 3.2 (unit tests green 30.11.2026, 801 tests; open: E2E on the test VM) All tests green, E2E on the test VM (release candidate)

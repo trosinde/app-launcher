@@ -182,6 +182,7 @@ public sealed class SetupEngineTests : IDisposable
         pw.AppendChar('x');
         _engine.Apply(new SetupRequest([App("appa")], true, pw, []));
         Assert.True(_state.Current.OperatorAccountCreatedBySetup);
+        File.WriteAllText(Path.Combine(_dir, "admin-password-checks.json"), "{}");
 
         _engine.Uninstall();
 
@@ -189,6 +190,7 @@ public sealed class SetupEngineTests : IDisposable
         Assert.True(_accounts.AppAccountRemoved);
         Assert.True(_accounts.GroupRemoved);
         Assert.False(File.Exists(Path.Combine(_dir, "apps.json")));
+        Assert.False(File.Exists(Path.Combine(_dir, "admin-password-checks.json"))); // fix-admin-password-lockout "Uninstall"
     }
 
     [Fact]
