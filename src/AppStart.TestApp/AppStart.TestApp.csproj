@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Test application that behaves like the affected fat clients (spec: test-app). -->
+  <!-- Test application that behaves like the affected fat clients (spec: test-app, test-applications). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
@@ -15,6 +15,10 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AppStart.Probes\AppStart.Probes.csproj" />
   </ItemGroup>
 
   <ItemGroup>

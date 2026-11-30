@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Never-allowed helper program of the TestApp (simplify-helper-programs-ui task 4.2, design D5). Lies next to
+    AppStart.TestApp.exe and is NEVER put on the list of allowed helper programs. Its first action is to write its
+    probe marker (the result file); through AppStart the service must end it before that, so no marker exists.
+    Started directly (as operator) it runs, writes the marker and then runs the access probes and a shell.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyTitle>AppStart TestHelper (blocked)</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AppStart.Probes\AppStart.Probes.csproj" />
+  </ItemGroup>
+
+</Project>

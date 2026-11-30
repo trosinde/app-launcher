@@ -28,6 +28,31 @@ misconfiguration, `uninstall` (accounts, shortcuts and rights restored), uninsta
 
 Last run: 11/15/2026, MSI 0.2.0-dev.3: 19 PASS, 0 FAIL.
 
+## Probes of the test applications (simplify-helper-programs-ui, D5)
+
+`AppStart.TestApp.exe`, `AppStart.TestHelper.exe` and `AppStart.TestHelper.Blocked.exe` (all in
+`current\TestApp`) share the probe library `src/AppStart.Probes` and the command line
+`[--probe all|<name>[,<name>...]] [--out <file> | --out-dir <folder>]`. Every run writes one JSON file
+(schema `appstart-probes/1`, default folder `C:\ProgramData\AppStartProbes`); exit code 0 = file written,
+2 = invalid command line, 3 = file not writable; the verdict is `passed` / `probes[].asExpected` in the file.
+The TestApp runs headless only with `--probe`; as operator it needs `__COMPAT_LAYER=RunAsInvoker`
+(manifest `requireAdministrator`, otherwise 740). Probes: TestApp `admin-rights, data-read, data-write,
+registry-read, registry-write, start-helper, start-blocked, start-shell`; TestHelper the access probes and
+`start-grandchild`; TestHelper.Blocked writes the probe `marker` first, then the access probes and `start-shell`.
+
+```powershell
+$env:__COMPAT_LAYER = 'RunAsInvoker'   # only for the operator run
+& "$CurDir\TestApp\AppStart.TestApp.exe" --probe all --out "$WorkOut\testapp-operator.json" | Out-Null
+$run = Get-Content "$WorkOut\testapp-operator.json" -Raw | ConvertFrom-Json
+$run.probes | Where-Object { -not $_.asExpected } | ForEach-Object { "FAIL $($_.name): $($_.actual) $($_.detail)" }
+```
+
+UI Automation: buttons `ProbeAllButton`, `ProbeAdminButton`, `ProbeDataButton`, `ProbeRegistryButton`,
+`ProbeHelperButton`, `ProbeBlockedButton`, `ProbeShellButton`; list `ProbeResults` with the texts
+`Probe.<name>.Label|Value|Badge` (TestHelper rows `Probe.TestHelper.<name>.*`); status line `ProbeStatus`
+(names the result file). The other controls: `StatusList`, `TestValueBox`, `SaveButton`,
+`CommandPromptButton`, `HelperButton`, `RecheckButton`, `StatusMessage`.
+
 ## Acceptance, installation and operations tests (8.2 to 8.5)
 
 Shared helper functions in `E2E.Common.ps1`. `Invoke-OperatorProbe.ps1` performs individual accesses
