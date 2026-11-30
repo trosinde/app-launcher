@@ -107,7 +107,10 @@ jobs:
           $lines = Get-Content $summary
           $lines | ForEach-Object { Write-Host $_ }
           $failed = @($lines | Where-Object { $_ -notmatch ' exit=0 ' })
-          if ($failed.Count -gt 0) { throw "E2E failed: $($failed -join '; ')" }
+          # Older suites do not set an exit code: every "FAIL" line of their protocols fails the gate too.
+          $failLines = @(Get-ChildItem $result -Filter '*-run*.txt' -ErrorAction SilentlyContinue | Select-String -Pattern '^FAIL  ' | ForEach-Object { "$($_.Filename): $($_.Line)" })
+          $failLines | ForEach-Object { Write-Host "::error::$_" }
+          if ($failed.Count -gt 0 -or $failLines.Count -gt 0) { throw "E2E failed: $($failed -join '; ') $($failLines.Count) failed check(s)" }
 
       - name: Upload e2e protocol
         if: always() && env.UAT_RESULT != ''

@@ -143,7 +143,7 @@ function Invoke-Button($root, [string] $name, [int] $timeoutSec = 20) {
         }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
-    throw "Button \"$name\" not found or not enabled"
+    throw "Button `"$name`" not found or not enabled"
 }
 
 function Wait-TopWindow([scriptblock] $match, [int] $timeoutSec = 20) {
@@ -204,7 +204,7 @@ function Capture-LauncherDialog([pscredential] $op, [string] $lnk, [string] $fil
     $texts = (Get-WindowTexts $w) -join ' | '
     Write-Host "  Launcher message: '$($w.Current.Name)' $texts"
     if ($texts -like "*$expect*") { [void](Save-Shot $w $file) }
-    else { Set-ShotSkip @($file) "Message does not contain \"$expect\": $texts" }
+    else { Set-ShotSkip @($file) "Message does not contain `"$expect`": $texts" }
     Close-Process $p
 }
 
@@ -495,7 +495,7 @@ try {
             $w = Wait-ProcessWindow $p.Id 60
             if (-not $w) { throw 'Verification view does not appear' }
             $box = Wait-Element $w $expect 90
-            if (-not $box) { throw "\"$expect\" does not appear: $((Get-WindowTexts $w) -join ' | ')" }
+            if (-not $box) { throw "`"$expect`" does not appear: $((Get-WindowTexts $w) -join ' | ')" }
             if ($box.Current.IsOffscreen) {
                 try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Maximized'); Start-Sleep -Milliseconds 800 } catch { }
             }
