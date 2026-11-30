@@ -101,4 +101,4 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check workflows
         shell: bash
-        run: ./build/Test-RunnerGuard.sh .github/workflows
+        run: bash ./build/Test-RunnerGuard.sh .github/workflows

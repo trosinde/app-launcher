@@ -24,7 +24,22 @@ The repository SHALL contain a main test application (AppStart.TestApp), an allo
 - **THEN** the service ends cmd.exe
 
 ### Requirement: Probe result file
-Every run of a test application SHALL write one new JSON result file (schema `appstart-probes/1`) with the program, the run, the process identity (account, SID, Administrators in the token, token elevation, process, session and parent process), whether it runs through AppStart (detected by the application account `appstart-app`) and why, start and end time, and per probe its name, expected outcomes, actual outcome (granted, denied, started, ended, blocked, missing, error), whether access was granted, whether it is as expected, detail, error and timestamp. Without `--out` or `--out-dir` the file SHALL be written to `%ProgramData%\AppStartProbes` with a name unique per run, so the application account and the operator can both write their own file there. A started TestHelper or TestHelper.Blocked SHALL be told the path of its result file; the TestApp SHALL read the TestHelper's file and include it in its own result. The probes SHALL never create the data folder or the registry key, and SHALL remove what they wrote.
+Every run of a test application SHALL write one new JSON result file (schema `appstart-probes/1`) with the program, the run, the process identity, whether it runs through AppStart and why, start and end time, and one entry per probe.
+
+#### Scenario: Content of the result file
+- **WHEN** a test application finishes a run
+- **THEN** the file names the process identity (account, SID, Administrators in the token, token elevation, process, session, parent process), "through AppStart" detected by the application account `appstart-app` with the reason, and per probe its name, expected outcomes, actual outcome (granted, denied, started, ended, blocked, missing, error), access granted, as expected, detail, error and timestamp
+
+#### Scenario: Default location
+- **WHEN** a test application runs without `--out` or `--out-dir`
+- **THEN** it writes the file to `%ProgramData%\AppStartProbes` with a name unique per run, so the application account and the operator can both write their own file there
+
+### Requirement: Helper results and cleanup
+A started TestHelper or TestHelper.Blocked SHALL be told the path of its result file, and the TestApp SHALL read the TestHelper's file and include it in its own result. The probes SHALL never create the data folder or the registry key, and SHALL remove what they wrote.
+
+#### Scenario: Probes leave nothing behind
+- **WHEN** the data and registry probes ran with write access
+- **THEN** the data folder and the registry key contain nothing the probes wrote, and neither was created by a probe
 
 #### Scenario: Result of the allowed helper
 - **WHEN** the TestApp runs the probe start-helper through AppStart
