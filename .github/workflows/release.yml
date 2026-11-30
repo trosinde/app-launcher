@@ -1,5 +1,7 @@
 name: Release
 
+# Only a release tag or the maintainer by hand (simplify-helper-programs-ui D7/D8). Never pull_request,
+# pull_request_target or branch pushes: the jobs below run on the self-hosted test VM.
 on:
   push:
     tags: ['v*.*.*']
@@ -8,6 +10,10 @@ on:
       tag:
         description: 'Existing tag to release, e.g. v0.1.0'
         required: true
+      dry_run:
+        description: 'Only run the e2e suite on the test VM, publish nothing'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,9 +27,109 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
+  # ------------------------------------------------------------------ release gate on the test VM (D7)
+  # Runner labels and Proxmox details: confirmed in spike 5.0 (openspec/changes/simplify-helper-programs-ui/design.md).
+  # Both jobs use the protected environment release-vm (required reviewer: maintainer, tags v* only).
+  vm-reset:
+    name: Reset test VM to its snapshot
+    runs-on: [self-hosted, appstart-proxmox-host]
+    environment: release-vm
+    timeout-minutes: 15
+    steps:
+      - name: Roll back and start the VM (Proxmox API)
+        shell: bash
+        env:
+          PVE_URL: ${{ vars.PROXMOX_URL }}
+          PVE_NODE: ${{ vars.PROXMOX_NODE }}
+          PVE_VMID: ${{ vars.PROXMOX_VMID }}
+          PVE_SNAPSHOT: ${{ vars.PROXMOX_SNAPSHOT }}
+          PVE_TOKEN: ${{ secrets.PROXMOX_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          for v in PVE_URL PVE_NODE PVE_VMID PVE_SNAPSHOT PVE_TOKEN; do
+            [ -n "${!v}" ] || { echo "::error::$v is not configured in the environment release-vm"; exit 1; }
+          done
+          api() { curl -fsS -H "Authorization: PVEAPIToken=$PVE_TOKEN" "$@"; }
+          wait_task() {
+            local upid="$1"
+            for _ in $(seq 1 120); do
+              status=$(api "$PVE_URL/api2/json/nodes/$PVE_NODE/tasks/$(printf %s "$upid" | jq -sRr @uri)/status")
+              if [ "$(echo "$status" | jq -r .data.status)" = "stopped" ]; then
+                [ "$(echo "$status" | jq -r .data.exitstatus)" = "OK" ] || { echo "::error::Proxmox task failed: $status"; exit 1; }
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::Proxmox task did not finish: $upid"; exit 1
+          }
+          base="$PVE_URL/api2/json/nodes/$PVE_NODE/qemu/$PVE_VMID"
+          wait_task "$(api -X POST "$base/snapshot/$PVE_SNAPSHOT/rollback" | jq -r .data)"
+          if [ "$(api "$base/status/current" | jq -r .data.status)" != "running" ]; then
+            wait_task "$(api -X POST "$base/status/start" | jq -r .data)"
+          fi
+
+  e2e-vm:
+    name: E2E suite on the test VM
+    needs: vm-reset
+    # Runner in the interactive session of the auto-logon account, not as a service (UI Automation, D6).
+    runs-on: [self-hosted, appstart-test-vm]
+    environment: release-vm
+    timeout-minutes: 120
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build unsigned test packages
+        shell: pwsh
+        run: ./build/Build-Release.ps1 -Version "$($env:TAG.TrimStart('v'))-e2e" -OutputDir artifacts/e2e -SkipTests
+
+      - name: Run the e2e suites (scheduled task AppStartUAT, elevated without prompt)
+        shell: pwsh
+        run: |
+          $uatHome = Join-Path $env:LOCALAPPDATA 'AppStartUAT'
+          $result = Join-Path $uatHome "release-$env:GITHUB_RUN_ID"
+          $msi = Get-ChildItem artifacts/e2e -Filter *.msi | Select-Object -First 1
+          if (-not $msi) { throw 'No MSI in artifacts/e2e.' }
+          if (-not (Get-ScheduledTask -TaskName AppStartUAT -ErrorAction SilentlyContinue)) { throw 'Scheduled task AppStartUAT missing on the test VM (register it once with an elevated run of Invoke-Uat.ps1).' }
+          New-Item -ItemType Directory -Force $uatHome | Out-Null
+          @{ msiPath = $msi.FullName; suites = @('Acceptance', 'ChildProcesses', 'Protection'); resultDir = $result } |
+            ConvertTo-Json | Set-Content (Join-Path $uatHome 'request.json') -Encoding utf8
+          Start-ScheduledTask -TaskName AppStartUAT
+          $summary = Join-Path $result 'uat-summary.txt'
+          $deadline = (Get-Date).AddMinutes(110)
+          while (-not (Test-Path $summary)) {
+            if ((Get-Date) -gt $deadline) { throw 'The e2e run did not finish in time.' }
+            Start-Sleep -Seconds 15
+          }
+          "UAT_RESULT=$result" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $lines = Get-Content $summary
+          $lines | ForEach-Object { Write-Host $_ }
+          $failed = @($lines | Where-Object { $_ -notmatch ' exit=0 ' })
+          if ($failed.Count -gt 0) { throw "E2E failed: $($failed -join '; ')" }
+
+      - name: Upload e2e protocol
+        if: always() && env.UAT_RESULT != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-protocol
+          path: ${{ env.UAT_RESULT }}
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------ build, sign, publish (only after the VM gate)
   release:
     name: Build, sign and publish
+    needs: e2e-vm
+    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
     runs-on: windows-latest
+    # Protected environment (D8): maintainer approval, tags v* only; the signing secrets exist only here.
+    environment: release
     timeout-minutes: 45
     permissions:
       contents: write
