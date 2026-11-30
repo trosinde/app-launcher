@@ -70,8 +70,11 @@ public sealed class TestEnvironment : ITestEnvironment
     // Terminated while CreateProcess was still setting the process up (seen on the test VM).
     private const int ErrorPartialCopy = 299;
 
+    // Terminated while Windows created the activation context of the manifest (release run v0.5.1-rc.5).
+    private const int ErrorSxsCantGenActctx = 14001;
+
     private static bool TerminatedDuringStart(Win32Exception ex) =>
-        ex.NativeErrorCode is ErrorAccessDenied or ErrorPartialCopy;
+        ex.NativeErrorCode is ErrorAccessDenied or ErrorPartialCopy or ErrorSxsCantGenActctx;
 
     /// <summary>Exit code the AppStart service uses when it terminates a process that is not allowed (JobMonitor).</summary>
     private const int TerminatedByAppStart = 0xC0DE;

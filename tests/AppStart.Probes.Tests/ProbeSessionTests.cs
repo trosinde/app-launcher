@@ -223,6 +223,7 @@ public sealed class ProbeSessionTests
     [InlineData(false, null, false, 1816, ProbeOutcome.Blocked)]
     [InlineData(false, null, false, 5, ProbeOutcome.Ended)]
     [InlineData(false, null, false, 299, ProbeOutcome.Ended)]
+    [InlineData(false, null, false, 14001, ProbeOutcome.Ended)] // terminated during activation context creation (rc.5)
     [InlineData(false, null, false, 2, ProbeOutcome.Missing)]
     [InlineData(false, null, false, 87, ProbeOutcome.Error)]
     public void Classify_MapsProcessStartToOutcome(bool started, int? exitCode, bool timedOut, int? nativeError, ProbeOutcome expected)
