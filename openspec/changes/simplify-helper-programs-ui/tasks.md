@@ -16,9 +16,9 @@
 - [x] 3.2 Unit tests for every scenario in specs/verification
 
 ## 4. Test applications
-- [ ] 4.1 Probe library in AppStart.TestApp and AppStart.TestHelper: admin rights, data folder read/write, registry key read/write, start of helper, non-allowed program, shell, grandchild; JSON result file per run (D5)
-- [ ] 4.2 New AppStart.TestHelper.Blocked (never on the list), shipped next to the TestApp
-- [ ] 4.3 Unit tests for the probe library with fakes
+- [x] 4.1 Probe library in AppStart.TestApp and AppStart.TestHelper: admin rights, data folder read/write, registry key read/write, start of helper, non-allowed program, shell, grandchild; JSON result file per run (D5)
+- [x] 4.2 New AppStart.TestHelper.Blocked (never on the list), shipped next to the TestApp
+- [x] 4.3 Unit tests for the probe library with fakes
 
 ## 5. Tests on the test VM
 - [ ] 5.0 Spike test setup per design.md D7: self-hosted runner in the interactive session of the test VM, snapshot reset from the VMware Workstation host with vmrun (runner `appstart-vm-host`), runner group and protected environment `release-vm`; check which probes also run on windows-latest; result in design.md

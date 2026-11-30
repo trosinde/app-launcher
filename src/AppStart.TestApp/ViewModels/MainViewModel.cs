@@ -38,13 +38,14 @@ public sealed partial class StatusRow(string label) : ObservableObject
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    public const string AppAccountName = "appstart-app";
+    public const string AppAccountName = AppStart.Probes.ProbePrograms.AppAccountName;
 
     private readonly ITestEnvironment _env;
 
-    public MainViewModel(ITestEnvironment env)
+    public MainViewModel(ITestEnvironment env, IProbeService probes)
     {
         _env = env;
+        Probes = new ProbesViewModel(probes);
         TestValue = env.ReadStoredTestValue() ?? Texts.DefaultTestValue;
         Rows = [Account, Admin, Registry, Files, ChildProcess, Helper];
         ChildProcess.Set(Texts.ChildNotTested, CheckState.Pending, Texts.BadgePending);
@@ -65,6 +66,9 @@ public sealed partial class MainViewModel : ObservableObject
     public StatusRow Helper { get; } = new(Texts.RowHelper);
 
     public ObservableCollection<StatusRow> Rows { get; }
+
+    /// <summary>Probe buttons and probe list (spec test-applications, task 4.1).</summary>
+    public ProbesViewModel Probes { get; }
 
     [ObservableProperty]
     private string _testValue;

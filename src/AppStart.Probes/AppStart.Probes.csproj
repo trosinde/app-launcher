@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Probe library of the test applications (simplify-helper-programs-ui, task 4.1, design D5).
+    Shared by AppStart.TestApp, AppStart.TestHelper and AppStart.TestHelper.Blocked: probes admin rights,
+    data folder, registry key and the start of further programs, and writes one JSON result file per run.
+    Everything that touches the machine sits behind interfaces (Abstractions.cs), so the unit tests use fakes.
+  -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- TestHelper and TestHelper.Blocked are published trimmed: JSON uses source generation only. -->
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppStart.Probes.Tests" />
+  </ItemGroup>
+
+</Project>
