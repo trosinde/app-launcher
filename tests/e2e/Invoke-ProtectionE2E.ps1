@@ -87,12 +87,32 @@ function Select-FileInDialog([int] $processId, [string] $path) {
     $dlg = Wait-Until { Find-DialogWith $processId { param($w) Find-ById $w '1148' } } 30
     if (-not $dlg) { throw 'File dialog does not appear' }
     Start-Sleep -Milliseconds 500
-    # Windows 11 26200: AutomationId 1148 is the "File name" combo box (no ValuePattern); the edit control inside
-    # it carries the same AutomationId. Take the first element with 1148 that supports ValuePattern.
+    # Windows 11 26200: AutomationId 1148 is the "File name" combo box without ValuePattern. Order: an element 1148
+    # with ValuePattern, an Edit inside the combo box, then keyboard input into the focused field (Enter = Open).
+    $combo = Find-ById $dlg '1148'
     $byId = New-Object System.Windows.Automation.PropertyCondition($UIA::AutomationIdProperty, '1148')
-    $field = $dlg.FindAll('Descendants', $byId) |
+    $isEdit = New-Object System.Windows.Automation.PropertyCondition($UIA::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+    $field = @($dlg.FindAll('Descendants', $byId)) + @($combo.FindAll('Descendants', $isEdit)) |
         Where-Object { [bool]$_.GetCurrentPropertyValue($UIA::IsValuePatternAvailableProperty) } | Select-Object -First 1
-    if (-not $field) { throw 'File name field with ValuePattern not found in the file dialog' }
+    if (-not $field) {
+        Write-Host "File dialog without ValuePattern on the file name field, using the keyboard. Elements below 1148:"
+        $combo.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
+            Write-Host ("  {0} id='{1}' name='{2}' value={3}" -f $_.Current.ControlType.ProgrammaticName, $_.Current.AutomationId,
+                $_.Current.Name, [bool]$_.GetCurrentPropertyValue($UIA::IsValuePatternAvailableProperty))
+        }
+        Add-Type -AssemblyName System.Windows.Forms
+        $combo.SetFocus()
+        Start-Sleep -Milliseconds 300
+        # SendKeys: + ^ % ~ ( ) { } [ ] are special and go in braces.
+        $keys = [regex]::Replace($path, '[+^%~(){}\[\]]', { param($m) '{' + $m.Value + '}' })
+        [System.Windows.Forms.SendKeys]::SendWait('^a' + $keys)
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        if (-not (Wait-Until { -not (Find-DialogWith $processId { param($w) Find-ById $w '1148' }) } 15)) {
+            throw 'File dialog did not close after keyboard input of the file name'
+        }
+        return
+    }
     $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($path)
     $open = $dlg.FindFirst('Children', (New-Object System.Windows.Automation.AndCondition(
         (New-Object System.Windows.Automation.PropertyCondition($UIA::AutomationIdProperty, '1')),
