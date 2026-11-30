@@ -44,3 +44,11 @@ Every probe writes a machine-readable result (JSON) next to its UI output, so th
 ### D6 Automatic UI tests on the test VM
 All scenarios run without manual clicks on the test VM (Windows 11, Proxmox) through tests/e2e/Invoke-Uat.ps1 and the scheduled task "AppStartUAT". The wizard runs as administrator, the TestApp in the interactive session of the real operator account `appstart-user`; both are driven through UI Automation (AutomationIds on every button and list). UI Automation reads texts, so no screenshots are needed for the verdict (screenshots of the operator session came out empty in the last UAT).
 Limit: the operator session must be logged on (auto-logon of the test account on the VM). On a production PC the same suite is not run, because it creates accounts and changes protection; there `verify` and the report are the check.
+
+### D7 Test setup (proposed, open points confirmed in spike 5.0)
+Three levels:
+1. **GitHub-hosted runner (windows-latest), every push and PR:** build, unit tests, WPF render and ViewModel tests, probe library with fakes, OpenSpec validation. As today.
+2. **Self-hosted runner on the Proxmox test VM (Windows 11), on demand and before every release:** full e2e with UI Automation (wizard, learning mode, TestApp/TestHelper probes in the operator session, verify report). The runner must run in the interactive session of an auto-logon account, not as a Windows service, otherwise UI Automation sees no windows. Before each run the VM is reset to a clean snapshot (Proxmox API), so "abort if AppStart is already installed" never blocks.
+3. **Optional second VM (Windows 10):** project.md promises Windows 10 and 11. Same suite, run before releases only.
+Security for level 2: the repository is public. The self-hosted job SHALL NOT run on `pull_request` from forks, only on `workflow_dispatch`, pushes to main and release tags, in a protected environment that needs maintainer approval. Otherwise any fork could run code with admin rights on the VM.
+Open, to confirm in spike 5.0: whether level-2 parts (service install, operator probes without UI via CreateProcessWithLogonW) also run on the GitHub-hosted runner, which would catch more before the VM run. The UI part in a second, non-admin operator session is not expected to work there.
