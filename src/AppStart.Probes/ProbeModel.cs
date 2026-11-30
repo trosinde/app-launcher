@@ -18,7 +18,7 @@ public enum ProbeOutcome
     [JsonStringEnumMemberName("started")]
     Started,
 
-    /// <summary>AppStart ended the program: exit code 0xC0DE, or terminated while CreateProcess ran (error 5 or 299).</summary>
+    /// <summary>AppStart ended the program: exit code 0xC0DE, or terminated while CreateProcess ran (error 5, 299 or 14001).</summary>
     [JsonStringEnumMemberName("ended")]
     Ended,
 

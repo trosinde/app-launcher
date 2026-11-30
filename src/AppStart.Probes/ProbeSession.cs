@@ -23,6 +23,10 @@ public sealed class ProbeSession
     internal const int ErrorPartialCopy = 299;
     internal const int ErrorNotEnoughQuota = 1816;
 
+    // ERROR_SXS_CANT_GEN_ACTCTX: terminated while Windows created the activation context of the manifest
+    // (release run v0.5.1-rc.5, TestHelper.Blocked). The e2e check also requires event 1206 and no marker.
+    internal const int ErrorSxsCantGenActctx = 14001;
+
     internal static readonly TimeSpan HelperTimeout = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan BlockedTimeout = TimeSpan.FromSeconds(30);
 
@@ -305,7 +309,7 @@ public sealed class ProbeSession
             return run.NativeErrorCode switch
             {
                 ErrorNotEnoughQuota => (ProbeOutcome.Blocked, "start blocked by job object"),
-                ErrorAccessDenied or ErrorPartialCopy => (ProbeOutcome.Ended, $"ended by AppStart during the start (error {run.NativeErrorCode})"),
+                ErrorAccessDenied or ErrorPartialCopy or ErrorSxsCantGenActctx => (ProbeOutcome.Ended, $"ended by AppStart during the start (error {run.NativeErrorCode})"),
                 ErrorFileNotFound or ErrorPathNotFound => (ProbeOutcome.Missing, "program not found"),
                 _ => (ProbeOutcome.Error, $"start failed (error {run.NativeErrorCode})"),
             };
