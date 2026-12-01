@@ -545,8 +545,13 @@ function Invoke-E2ECleanup([string[]] $extraUsers = @(), [string[]] $extraPaths 
     Get-Process AppStart.TestApp, AppStart.Launcher, AppStart.Setup -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Get-ScheduledTask -TaskName 'AppStartE2E-*' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
     if ((Test-Path $SetupExe) -and ((Test-Path $ConfigPath) -or (Get-LocalUser appstart-app -ErrorAction SilentlyContinue))) {
-        Invoke-Setup @('uninstall') | Out-Null
-        Wait-AppStartRemoved 300 | Out-Null
+        # A check, not just cleanup (release v0.6.0: uninstall failed here unnoticed, profile in use): the release
+        # gate counts every FAIL line. Exit code 0 and the program removed by Windows Installer afterwards.
+        $u = Invoke-Setup @('uninstall')
+        $removed = Wait-AppStartRemoved 300
+        $failedLines = @(($u.Text -split "`r?`n") | Where-Object { $_ -match '^\s*✗' } | ForEach-Object { $_.Trim() })
+        Check 'Cleanup: AppStart.Setup.exe uninstall removes AppStart completely (exit code 0, program removed)' (
+            $u.Exit -eq 0 -and $removed) "exit $($u.Exit), removed $removed$(if ($failedLines) { '; ' + ($failedLines -join ' | ') })"
     }
     Uninstall-AppStartMsi | Out-Null
     Stop-Service AppStart -ErrorAction SilentlyContinue
