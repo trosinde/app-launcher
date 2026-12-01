@@ -4,7 +4,7 @@
 
 **Start applications with admin rights – without the user being an admin.**
 
-> **Current version: [v0.4.1](https://github.com/trosinde/app-launcher/releases/latest)** – `AppStart-Setup.exe` and the manual `AppStart-Manual-<Version>.pdf` are attached to the release. Details: [Implementation status](#implementation-status).
+> **Current version: [v0.5.1](https://github.com/trosinde/app-launcher/releases/latest)** – `AppStart-Setup.exe` and the manual `AppStart-Manual-<Version>.pdf` are attached to the release. Details: [Implementation status](#implementation-status).
 
 AppStart is a Windows service with a launcher. It starts selected desktop applications with administrator rights for standard users: without a password, without a UAC prompt and without the user becoming an administrator. The applications and their installers stay unchanged.
 
