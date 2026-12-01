@@ -18,7 +18,7 @@
 
 ## 5. Abschluss
 - [x] 5.1 Handbuch: neuer Prüfpunkt, Warnungen, Entfernen von Bedienern; Vollständigkeitstest grün
-- [ ] 5.2 (CI unter Windows grün am 2026-11-26, Lauf 45803972265; offen: E2E auf der Test-VM) Alle Tests grün, E2E auf der Test-VM
+- [x] 5.2 (CI unter Windows grün am 2026-11-26, Lauf 45803972265; E2E auf der Test-VM grün am 01.12.2026 mit v0.5.1-rc.6, tests/e2e/uat/2026-12-01-release-rc6) Alle Tests grün, E2E auf der Test-VM
 
 ## 6. AppStart-Icon
 - [x] 6.1 Icon als SVG-Quelle in assets/ und daraus AppStart.ico (16, 20, 24, 32, 40, 48, 64, 256 px); Skript zum Neuerzeugen

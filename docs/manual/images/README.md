@@ -19,13 +19,12 @@ As long as a file is missing, `build/ManualBuilder` inserts a placeholder with t
 |---|---|---|---|
 | `funktionsweise.svg` | 1 Overview | How it works in one picture, drawn by hand | – |
 | `bootstrapper.png` | 3 Installation | `AppStart-Setup.exe` during the MSI installation | 0.3.0-uat.5 (German UI) |
-| `setup-1.png` | 3 Installation | Wizard step 1, TestApp with data folder and registry key, "Other programs: Blocked (recommended)" | 0.3.0-uat.5 (German UI) |
+| `setup-1.png` | 3 Installation | Wizard step 1, TestApp with data folder and registry key, "No helper programs (all blocked)" | 0.3.0-uat.5 (German UI, still with the former selection "Other programs"); recapture on the test VM |
 | `setup-2.png` | 3 Installation | Wizard step 2, operator account, example member `DOMAIN\operator01` | 0.3.0-uat.5 (German UI) |
 | `setup-3-laeuft.png` | 3 Installation | Wizard step 3 during the setup | older version (before add-allowed-child-processes, German UI); the setup is too fast on the test VM for a new capture |
 | `setup-3.png` | 3 Installation | Wizard step 3 completed, "Verification passed – 9 of 9 checks passed" | 0.3.0-uat.5 (German UI) |
 | `testapp.png` | 3 Installation | TestApp as operator, "Start blocked by job object" | 0.3.0-uat.5 (German UI) |
-| `setup-weitere-programme.png` | 4 Applications | Step 1 with "Allowed helper programs only", "Helper programs (1)…", column "1 allowed" | 0.3.0-uat.5 (German UI) |
-| `hilfsprogramme.png` | 4 Applications | Dialog "Allowed helper programs" with TestHelper (SHA-256, not signed) | 0.3.0-uat.5 (German UI) |
+| `setup-weitere-programme.png` | 4 Applications | Step 1 with the inline list "Helper programs" (TestHelper after "Learn…"), column "1 allowed" | older version (before simplify-helper-programs-ui, German UI); recapture with Capture-ManualScreenshots.ps1 on the test VM |
 | `lernmodus.png` | 4 Applications | "Learning mode running" with TestHelper and cmd.exe recorded | 0.3.0-uat.5 (German UI) |
 | `lernergebnis.png` | 4 Applications | "Apply suggestions": TestHelper checked, cmd.exe "command prompt – manual only" | 0.3.0-uat.5 (German UI) |
 | `pruefansicht-ok.png` | 6 Verification | Verification view without deviation, 9 checks | 0.3.0-uat.5 (German UI), anonymized |

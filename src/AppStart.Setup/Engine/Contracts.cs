@@ -84,7 +84,8 @@ public interface IAccountService
     /// Enabled local user accounts that are members of the Administrators (also through nested groups) and have an
     /// empty password, or whose password could not be checked (fail closed). Spec fix-wizard-findings
     /// "Administrators with password". Each check is one network logon with an empty password; for an account with
-    /// a password it counts as one failed logon.
+    /// a password it counts as one failed logon. With stored results it runs at most once per account and password
+    /// change (spec fix-admin-password-lockout).
     /// </summary>
     IReadOnlyList<AdminPasswordFinding> FindAdministratorsWithoutPassword();
 }
@@ -169,13 +170,43 @@ public enum CheckOutcome
 /// <summary>One verify check point (spec verification, table "Verify command").</summary>
 public sealed record CheckResult(string Id, string Title, string Expected, CheckOutcome Outcome, IReadOnlyList<string> Findings);
 
+/// <summary>State of one program in the list of approved programs (simplify-helper-programs-ui, D4).</summary>
+public enum ProgramState
+{
+    Ok,
+    Deviation,
+}
+
+/// <summary>An allowed helper program of an approved application: path, verification type, state.</summary>
+public sealed record ApprovedHelper(string Path, IntegrityCheck Check, ProgramState State);
+
+/// <summary>
+/// An approved application (main application, gets the shortcut) with its allowed helper programs
+/// (spec verification "Applications and helper programs in the report"). <see cref="Helpers"/> is empty
+/// for <see cref="ChildProcessMode.Blocked"/> and <see cref="ChildProcessMode.All"/>.
+/// </summary>
+public sealed record ApprovedApplication(
+    string AppId,
+    string Name,
+    string Exe,
+    IntegrityCheck Check,
+    ProgramState State,
+    ChildProcessMode ChildProcesses,
+    IReadOnlyList<ApprovedHelper> Helpers);
+
 /// <summary>Complete verify result. Exit code 0 only when every check passed.</summary>
+/// <param name="Applications">
+/// Approved applications and their helper programs (simplify-helper-programs-ui, D4); null in reports
+/// built without them. Informational: the outcome stays with <see cref="Checks"/>. Written last in the JSON report,
+/// after the previous keys.
+/// </param>
 public sealed record VerifyReport(
     DateTimeOffset CreatedAt,
     string Computer,
     string Technician,
     string Version,
-    IReadOnlyList<CheckResult> Checks)
+    IReadOnlyList<CheckResult> Checks,
+    [property: System.Text.Json.Serialization.JsonPropertyOrder(1)] IReadOnlyList<ApprovedApplication>? Applications = null)
 {
     public int Deviations => Checks.Count(c => c.Outcome == CheckOutcome.Deviation);
 
@@ -246,6 +277,12 @@ public interface ISetupEngine
 
     /// <summary>Applies the request (adds/updates apps, keeps released apps that are still listed, removes the others).</summary>
     IReadOnlyList<SetupStepResult> Apply(SetupRequest request, IProgress<string>? progress = null);
+
+    /// <summary>
+    /// Saves one application before the wizard is finished ("Learn…", change simplify-helper-programs-ui D2): same
+    /// steps as <see cref="Apply"/> for this application; the other approved applications and the operators stay as they are.
+    /// </summary>
+    IReadOnlyList<SetupStepResult> SaveApp(AppCandidate app);
 
     VerifyReport Verify();
 

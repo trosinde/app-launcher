@@ -24,6 +24,7 @@ Window "AppStart – Verify setup". While the verification runs, it shows "Verif
 - Header: "VERIFICATION REPORT", heading "AppStart – Verification after a service visit", on the right the result: "No deviation", "1 deviation" or e.g. "3 deviations".
 - Details: "Computer" (computer name), "Date" (e.g. 15.11.2026 10:42), "Service technician" (signed-in account), "Version" (e.g. "AppStart 0.2.0").
 - Table with the columns "Check", "Expected" and "Result" ("Passed" or "Deviation"). For a deviation, the deviation found is shown instead of the expected state, with the expected state below it.
+- Below it the list "Approved applications and helper programs", see [Approved applications and helper programs](#approved-applications).
 - With deviations, a red box "Do not close the service visit" with "Correct the deviations and repeat the verification:" and the command `AppStart.Setup.exe verify`.
 - Without deviation, a green box "Setup matches the expected state" with "All 10 checks passed. The service visit can be closed."
 - At the bottom, the fields "Signature service technician" and "Signature customer" for the printed report.
@@ -38,6 +39,20 @@ Buttons:
 | "Save report as" | Copies the saved HTML report to any location, e.g. a USB stick. Dialog "Save report as". |
 | "Repeat verification" | Verifies again and saves a new report |
 | "Close" | Closes the view. Exit code 0 without deviation, otherwise 1. |
+
+<a id="approved-applications"></a>
+### Approved applications and helper programs
+
+The verification view, the printed report and the HTML report list everything that is approved on this PC, not only the deviations. The table "Approved applications and helper programs" has the columns "Program", "Role", "Verification" and "State":
+
+| Row | Program | Role | Verification | State |
+|---|---|---|---|---|
+| Application | Name and AppId, e.g. "App A (app-a)", below it the path of the main EXE | "Main application, shortcut": the only program that gets the AppStart shortcut | "Signature" or "SHA-256" | "OK" or "Deviation" |
+| Helper program (indented below its application) | File name, e.g. "Updater.exe", below it the full path | "Helper program": may only be started by the application, gets no shortcut | "Signature" or "SHA-256" | "OK" or "Deviation" |
+
+Below an application without helper programs, the list shows "No helper programs: all other programs blocked". For an application with "All allowed (unsafe)", it shows "All other programs allowed" instead of helper programs.
+
+The state of the main application is "Deviation" when its EXE fails the check [apps.json](#appsjson). The state of a helper program is "Deviation" when it is missing, fails the verification (e.g. a changed SHA-256 after an update) or is writable by operators; the check [Helper programs per app](#hilfsprogramme) reports the cause and the fix. The list itself does not count as a check: the result of the verification stays with the ten checks.
 
 In the dialog "Save report as", the file type `Verification report (*.html)|*.html` is preselected.
 
@@ -59,11 +74,11 @@ Every verification saves two files under `C:\ProgramData\AppStart\Reports`, name
 | File | Content |
 |---|---|
 | `verify-<YYYY-MM-DD-hhmmss>.html` | Readable report "AppStart verification report", same structure as the verification view. Rows with a deviation are red; their expected state follows "Expected:". With deviations, the box "Do not close the service visit" lists all deviations and ends with "Correct and repeat the verification:" `AppStart.Setup.exe verify`. Without deviation: "Verification passed – 10 of 10 checks passed". |
-| `verify-<YYYY-MM-DD-hhmmss>.json` | The same details in machine-readable form, for evaluations |
+| `verify-<YYYY-MM-DD-hhmmss>.json` | The same details in machine-readable form, for evaluations; the approved applications and helper programs under the key `applications` (format: [Reference → Verification report JSON](09-reference.md#verification-report-json)) |
 
 With `verify --report "<path>"`, the HTML report is also copied to the given location. Reports are kept even after `uninstall`. For the service visit: print and sign the report, or attach the HTML file to the service report.
 
-Every row in the HTML report carries the ID of the check (e.g. `#pipe`); it matches the sections below.
+Every row in the HTML report carries the ID of the check (e.g. `#pipe`); it matches the sections below. The table "Approved applications and helper programs" carries the ID `#applications`.
 
 ## Output on the command line
 
@@ -145,7 +160,7 @@ The folder `C:\Program Files\AppStart` is verified. If an operator could write t
 
 **Expected:** every enabled account in the Administrators group has a password
 
-All enabled local accounts that are administrators, directly or through a group, are verified. An administrator without a password undoes the entire protection: anyone at this PC can sign in with it, make operators administrators and change `apps.json`. Disabled accounts do not count. For the verification, `verify` signs in each account once with an empty password (network logon, without a session). For accounts with a password, this appears in the Security log as a failed logon (event 4625) and counts once toward the account lockout.
+All enabled local accounts that are administrators, directly or through a group, are verified. An administrator without a password undoes the entire protection: anyone at this PC can sign in with it, make operators administrators and change `apps.json`. Disabled accounts do not count. For the verification, `verify` signs in each account once with an empty password (network logon, without a session). For accounts with a password, this appears in the Security log as a failed logon (event 4625) and counts once toward the account lockout. So that repeated runs do not lock accounts out, this happens at most once per account and password change: `verify` stores the result "has a password" with the time the password was last set in `C:\ProgramData\AppStart\admin-password-checks.json` (only SYSTEM and Administrators can change it) and skips the logon while that time is unchanged. After a password change, also of appstart-app, the account is checked again. An empty password or a result that cannot be determined (for example, account locked out) is never stored; such accounts are checked on every run. If the file is missing, invalid or can be changed by others, every account is checked again. Uninstall removes the file.
 
 | Deviation | Cause | Fix |
 |---|---|---|

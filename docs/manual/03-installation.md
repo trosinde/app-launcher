@@ -238,3 +238,18 @@ Acceptance steps:
 7. `AppStart.Setup.exe verify` returns exit code 0; after a deliberate misconfiguration (e.g. adding an operator to the Administrators group) a non-zero code.
 
 After the acceptance test, revoke the approval of the TestApp with `AppStart.Setup.exe remove --app appstart-testapp` if it is not needed. `AppStart.Setup.exe list` shows the AppId.
+
+### Probes of the test application
+
+The card "Probes" of the TestApp tries to reach exactly what AppStart protects. "Run all probes" runs all of them; "Probe admin rights", "Probe data folder", "Probe registry key", "Probe allowed helper", "Probe blocked helper" and "Probe shell" run one group. Before the first run every row shows "Not run yet" with the badge "Open". After a run each row shows the result and what is expected, for example "Access granted (expected: Access granted)", with the badge "As expected" or "Not as expected"; the tooltip shows the technical detail.
+
+| Row | Through AppStart | Started directly by an operator |
+|---|---|---|
+| "Admin rights (token)", "Data folder: read", "Data folder: write", "Registry key: read", "Registry key: write" | "Access granted" | "Access denied" |
+| "Start of the allowed helper" (`AppStart.TestHelper.exe`, must be on the list) | "Started"; the rows "TestHelper – Admin rights (token)" and so on show the results of the helper, "TestHelper – Grandchild cmd.exe" must be "Ended by AppStart" | "Started" |
+| "Start of a non-allowed program" (`AppStart.TestHelper.Blocked.exe`, never on the list) | "Ended by AppStart" or "Blocked by job object", and no probe marker: "Ended by AppStart (expected: Ended by AppStart or Blocked by job object), probe marker: No" | "Started", probe marker "Yes" |
+| "Start of a shell (cmd.exe)" | "Ended by AppStart" or "Blocked by job object" | "Started" |
+
+Other results: "Not found" (data folder, registry key or helper program does not exist), "Failed" (other error, see the tooltip). The probe marker of `AppStart.TestHelper.Blocked.exe` is its result file, which it writes as its very first action; when it is started through AppStart, the expected value of the marker is "must not run". While the probes run, "Probes running …" is shown, afterwards for example "Probes finished at 10:42:17: 8 of 8 as expected. Result file: C:\ProgramData\AppStartProbes\AppStart.TestApp-20261130T104217123-4242.json", or "The result file could not be written: …".
+
+Every run, also of the helper programs, writes one JSON result file to `C:\ProgramData\AppStartProbes`. The automated tests on the test VM read these files and run the same probes without a window: `AppStart.TestApp.exe --probe all --out <file>`.

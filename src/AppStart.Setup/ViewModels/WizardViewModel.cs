@@ -199,7 +199,7 @@ public sealed partial class WizardViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedApp))]
-    [NotifyCanExecuteChangedFor(nameof(RemoveAppCommand), nameof(BrowseDataDirCommand), nameof(OpenHelpersCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveAppCommand), nameof(BrowseDataDirCommand))]
     private AppItemViewModel? _selectedApp;
 
     public bool HasSelectedApp => SelectedApp is not null;
@@ -231,6 +231,7 @@ public sealed partial class WizardViewModel : ObservableObject, IDisposable
             {
                 item.PropertyChanged += OnAppItemChanged;
                 item.ConfirmAllowAll = ConfirmAllowAll; // spec installation "All allowed": confirmation first
+                item.Helpers ??= new HelperListViewModel(_engine, _ui, item, SaveForLearningAsync);
             }
         }
 
@@ -314,21 +315,53 @@ public sealed partial class WizardViewModel : ObservableObject, IDisposable
     private bool ConfirmAllowAll(AppItemViewModel item) =>
         _ui.Confirm(SetupTexts.ConfirmAllHeading, SetupTexts.Format(SetupTexts.ConfirmAllTextFormat, item.Name));
 
-    /// <summary>"Helper programs (n)…": dialog "Allowed helper programs"; the list is taken only with "Apply".</summary>
-    [RelayCommand(CanExecute = nameof(HasSelectedApp))]
-    private void OpenHelpers()
+    // Applications "Learn…" saved before the wizard was finished (design D2).
+    private readonly List<string> _savedByLearn = [];
+
+    /// <summary>
+    /// "Learn…" saves this one application first (design D2): apps.json, protection, shortcut, service.
+    /// Returns an error text for the protection section, or null when learning mode may start.
+    /// </summary>
+    private async Task<string?> SaveForLearningAsync(AppItemViewModel app)
     {
-        if (SelectedApp is not { } app)
+        if (!app.IsValid)
         {
-            return;
+            return SetupTexts.Format(SetupTexts.LearnSaveInvalidFormat, app.Name);
         }
 
-        var helpers = new HelpersViewModel(_engine, _ui, app);
-        if (_ui.ShowHelpers(helpers) && helpers.Result is { } result)
+        IsBusy = true;
+        try
         {
-            app.AllowedChildren = result;
+            var candidate = app.ToCandidate();
+            var results = await Task.Run(() => _engine.SaveApp(candidate));
+            var failed = results.Where(r => !r.Success).Select(r => r.Detail is null ? r.Text : r.Text + ": " + r.Detail).ToList();
+            if (failed.Count > 0)
+            {
+                return SetupTexts.Format(SetupTexts.LearnSaveFailedFormat, app.Name, string.Join(" ", failed));
+            }
+
+            app.MarkReleased();
+            if (!_savedByLearn.Contains(app.Name, StringComparer.Ordinal))
+            {
+                _savedByLearn.Add(app.Name);
+                OnPropertyChanged(nameof(SavedByLearnHint));
+            }
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return SetupTexts.Format(SetupTexts.LearnSaveFailedFormat, app.Name, ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshNext();
         }
     }
+
+    /// <summary>Design D2 risk: says which applications "Learn…" saved and that "Cancel" keeps them.</summary>
+    public string? SavedByLearnHint => _savedByLearn.Count == 0 ? null : SetupTexts.Format(SetupTexts.SavedByLearnFormat, string.Join(", ", _savedByLearn));
 
     [RelayCommand(CanExecute = nameof(HasSelectedApp))]
     private void BrowseDataDir()

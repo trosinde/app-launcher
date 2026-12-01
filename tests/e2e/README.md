@@ -29,6 +29,74 @@ the MSI uninstalled by the command in the background).
 
 Last run: 11/15/2026, MSI 0.2.0-dev.3: 19 PASS, 0 FAIL.
 
+## Release gate on the test VM (simplify-helper-programs-ui, D7)
+
+The suites run automatically for every release, never for pull requests or pushes. Setup of the test VM
+(once): `Install-TestVmRunner.ps1`, see its header and design.md D7.
+
+1. `release.yml`, job "E2E suite on the test VM" (self-hosted runner `appstart-test-vm`, environment
+   `release-vm`, tags `v*` only): downloads the packages of the build job, checks them against
+   `SHA256SUMS.txt` and the signature.
+2. It writes `%LOCALAPPDATA%\AppStartUAT\request.json` (MSI, suites `Acceptance`, `ChildProcesses`,
+   `Protection`, result folder) and starts the scheduled task `AppStartUAT`. The task runs
+   `Invoke-Uat.ps1 -FromRequest` elevated without a prompt, in the interactive session of the runner account,
+   so UI Automation sees the windows.
+3. `Invoke-Uat.ps1` copies scripts and packages to `C:\AppStartUAT\<timestamp>` (only SYSTEM and Administrators
+   can write there) and runs the suites one after the other. `uat-summary.txt` holds one line per suite
+   (`<Suite> exit=<code> start=… end=…`).
+4. The job fails on any suite with exit code ≠ 0 and on any `FAIL` line in a `*-run*.txt`. The result folder
+   is uploaded as artifact `e2e-protocol`. Then the VM powers off; the non-persistent disk discards every
+   change, the next release starts clean. Only if the job passed, `publish` creates the GitHub release.
+
+By hand on the test VM (all suites): `Invoke-Uat.ps1 -MsiPath <msi> -Suites Acceptance,ChildProcesses,Protection`.
+
+## Protection suite: wizard, probes, report (simplify-helper-programs-ui 5.1–5.3)
+
+`Invoke-ProtectionE2E.ps1 -MsiPath <msi>` (as admin, in the logged-on session), everything by UI Automation,
+no manual clicks:
+
+- **Wizard (5.1):** adds the TestApp and, under "Helper programs", the TestHelper with "Add EXE…"; "Learn…"
+  before finishing (saves first, no second pass), suggestions, "Apply", finish. Checks apps.json (`allowlist`,
+  TestHelper in `allowedChildren`, TestHelper.Blocked never allowed) and that only the TestApp has shortcuts.
+- **Probes (5.2):** every probe of TestApp, TestHelper and TestHelper.Blocked through AppStart (TestApp buttons
+  in the operator session; the TestApp starts the helpers) and directly as operator `appstart-user`. Asserts
+  the result files and that the TestApp UI shows the same verdict.
+- **Report (5.3):** `verify` exit code 0, JSON key `applications` with TestApp and TestHelper, HTML section
+  "Approved applications and helper programs".
+
+File dialog: on Windows 11 26200 and later, UI Automation shows the "File name" field (control 1148) only as
+a Pane without ValuePattern. The script then sets the name through Win32 (`WM_SETTEXT` on the Edit window below
+control 1148 and `BM_CLICK` on "Open"), starting from the window of control 1148, because the dialog appears
+in the UIA tree of the wizard window.
+
+Output: `protection-run.txt` (one PASS/FAIL line per check), probe JSON files `protection-*.json`, screenshots
+`protection-*.png`.
+
+## Probes of the test applications (simplify-helper-programs-ui, D5)
+
+`AppStart.TestApp.exe`, `AppStart.TestHelper.exe` and `AppStart.TestHelper.Blocked.exe` (all in
+`current\TestApp`) share the probe library `src/AppStart.Probes` and the command line
+`[--probe all|<name>[,<name>...]] [--out <file> | --out-dir <folder>]`. Every run writes one JSON file
+(schema `appstart-probes/1`, default folder `C:\ProgramData\AppStartProbes`); exit code 0 = file written,
+2 = invalid command line, 3 = file not writable; the verdict is `passed` / `probes[].asExpected` in the file.
+The TestApp runs headless only with `--probe`; as operator it needs `__COMPAT_LAYER=RunAsInvoker`
+(manifest `requireAdministrator`, otherwise 740). Probes: TestApp `admin-rights, data-read, data-write,
+registry-read, registry-write, start-helper, start-blocked, start-shell`; TestHelper the access probes and
+`start-grandchild`; TestHelper.Blocked writes the probe `marker` first, then the access probes and `start-shell`.
+
+```powershell
+$env:__COMPAT_LAYER = 'RunAsInvoker'   # only for the operator run
+& "$CurDir\TestApp\AppStart.TestApp.exe" --probe all --out "$WorkOut\testapp-operator.json" | Out-Null
+$run = Get-Content "$WorkOut\testapp-operator.json" -Raw | ConvertFrom-Json
+$run.probes | Where-Object { -not $_.asExpected } | ForEach-Object { "FAIL $($_.name): $($_.actual) $($_.detail)" }
+```
+
+UI Automation: buttons `ProbeAllButton`, `ProbeAdminButton`, `ProbeDataButton`, `ProbeRegistryButton`,
+`ProbeHelperButton`, `ProbeBlockedButton`, `ProbeShellButton`; list `ProbeResults` with the texts
+`Probe.<name>.Label|Value|Badge` (TestHelper rows `Probe.TestHelper.<name>.*`); status line `ProbeStatus`
+(names the result file). The other controls: `StatusList`, `TestValueBox`, `SaveButton`,
+`CommandPromptButton`, `HelperButton`, `RecheckButton`, `StatusMessage`.
+
 ## Acceptance, installation and operations tests (8.2 to 8.5)
 
 Shared helper functions in `E2E.Common.ps1`. `Invoke-OperatorProbe.ps1` performs individual accesses
@@ -169,7 +237,18 @@ bootstrapper with UAC, network access to the pipe): [MANUAL-TESTS.md](MANUAL-TES
 | verification: Start menu with UAC, Operator starts the verification | Acceptance (setup without admin → 740); user interface manual M7 |
 | documentation | not part of these scripts (10.4) |
 
-## Last runs (11/15/2026, Windows 11 Pro 10.0.26300, packages 0.2.0-dev.6/7 and 0.2.1-dev.1, launcher/bootstrapper without Native AOT)
+## Last release gate runs (12/01/2026, test VM Windows 11 Pro 10.0.26200, signed packages)
+
+| Release | Acceptance | ChildProcesses | Protection |
+|---|---|---|---|
+| v0.5.1-rc.6 ([protocol](uat/2026-12-01-release-rc6/README.md)) | 30 PASS, 0 FAIL | 29 PASS, 0 FAIL | 67 PASS, 0 FAIL |
+| v0.5.1 | 30 PASS, 0 FAIL | 29 PASS, 0 FAIL | 67 PASS, 0 FAIL |
+
+Found and fixed by the release candidates rc.1 to rc.5: `verify` locked out administrator accounts (change
+fix-admin-password-lockout), and four test script issues (file dialog on Windows 11 26200, reason "Signature
+does not match" for signed packages, start error 14001 when the service ends a program during its start).
+
+## Last runs of the other scripts (11/15/2026, Windows 11 Pro 10.0.26300, packages 0.2.0-dev.6/7 and 0.2.1-dev.1, launcher/bootstrapper without Native AOT)
 
 | Script | Result |
 |---|---|

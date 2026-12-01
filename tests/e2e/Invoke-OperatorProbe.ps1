@@ -115,6 +115,19 @@ switch ($Action) {
             if ($p.WaitForExit(90000)) { $out.Add("exit=$($p.ExitCode)") } else { $p.Kill(); $out.Add('exit=TIMEOUT') }
         } catch { $out.Add("start=ERROR:$($_.Exception.Message -replace '\s+', ' ')") }
     }
+    'probe-run' {
+        # simplify-helper-programs-ui 5.2: the probes of a test application directly as operator, without AppStart.
+        # RunAsInvoker bypasses requireAdministrator of the TestApp (otherwise 740); the JSON lands next to -ResultFile.
+        $psi = New-Object System.Diagnostics.ProcessStartInfo($Argument)
+        $psi.UseShellExecute = $false
+        $psi.WorkingDirectory = Split-Path $Argument
+        $psi.Arguments = "--probe all --out `"$ResultFile.json`""
+        $psi.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'
+        try {
+            $p = [System.Diagnostics.Process]::Start($psi)
+            if ($p.WaitForExit(120000)) { $out.Add("exit=$($p.ExitCode) json=$ResultFile.json") } else { $p.Kill(); $out.Add('exit=TIMEOUT') }
+        } catch { $out.Add("start=ERROR:$($_.Exception.Message -replace '\s+', ' ')") }
+    }
     default { $out.Add("unknown action $Action") }
 }
 

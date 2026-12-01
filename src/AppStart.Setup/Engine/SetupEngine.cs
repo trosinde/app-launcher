@@ -35,6 +35,9 @@ public sealed record SetupPaths(string InstallDir, string ConfigPath, string Rep
     /// <summary>learn.json next to apps.json (design D3).</summary>
     public string LearnStatePath => Path.Combine(Path.GetDirectoryName(ConfigPath)!, "learn.json");
 
+    /// <summary>Stored results of "Administrators with password" next to apps.json (fix-admin-password-lockout).</summary>
+    public string AdminPasswordChecksPath => Path.Combine(Path.GetDirectoryName(ConfigPath)!, Accounts.AdminPasswordCheckStore.FileName);
+
     /// <summary>Learn\ next to apps.json: recordings of the service.</summary>
     public string LearnDirectory => Path.Combine(Path.GetDirectoryName(ConfigPath)!, "Learn");
 
@@ -280,6 +283,24 @@ public sealed class SetupEngine(
         progress?.Report(SetupEngineTexts.ProgressService);
         results.Add(ensureService());
         return results;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<SetupStepResult> SaveApp(AppCandidate app)
+    {
+        var current = ReadConfig().Apps.Select(ToCandidate).ToList();
+        var index = current.FindIndex(a => a.Id == app.Id);
+        if (index >= 0)
+        {
+            current[index] = app;
+        }
+        else
+        {
+            current.Add(app);
+        }
+
+        // Operators: exactly what setup added so far (nothing is created, nothing removed).
+        return Apply(new SetupRequest(current, false, null, stateStore.Load().AddedGroupMembers));
     }
 
     public VerifyReport Verify() => verifier.Run();
@@ -879,6 +900,8 @@ public sealed class SetupEngine(
             return Incomplete(results);
         }
 
+        // The whole folder: apps.json, setup-state.json, learn.json, reports, logs, shortcut backups and
+        // admin-password-checks.json (spec fix-admin-password-lockout "Uninstall").
         Try(results, string.Format(SetupEngineTexts.UninstallData, dataDir), () =>
         {
             if (Directory.Exists(dataDir))

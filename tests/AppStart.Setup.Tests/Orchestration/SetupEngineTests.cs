@@ -108,6 +108,37 @@ public sealed class SetupEngineTests : IDisposable
         Assert.Equal([@"LABOR\bediener02"], _state.Current.AddedGroupMembers);
     }
 
+    // simplify-helper-programs-ui D2: "Learn…" saves one application; the others and the operators stay.
+    [Fact]
+    public void Save_app_adds_one_application_and_keeps_the_others_and_the_operators()
+    {
+        _engine.Apply(new SetupRequest([App("appa", @"C:\Data\A"), App("appb")], false, null, [@"LABOR\bediener01"]));
+        var helper = new AllowedChild { Exe = Helper("Export.exe"), Check = IntegrityCheck.Sha256, Sha256 = new string('c', 64) };
+
+        var results = _engine.SaveApp(App("appc") with { ChildProcesses = ChildProcessMode.Allowlist, AllowedChildren = [helper] });
+
+        Assert.All(results.Take(4), r => Assert.True(r.Success, r.Text + r.Detail));
+        var config = AppsConfigSerializer.Parse(File.ReadAllText(ConfigPath)).Config!;
+        Assert.Equal(["appa", "appb", "appc"], config.Apps.Select(a => a.Id));
+        Assert.Equal(@"C:\Data\A", Saved("appa").DataDir);
+        Assert.Equal(ChildProcessMode.Allowlist, Saved("appc").ChildProcessMode);
+        Assert.Equal(helper.Exe, Assert.Single(Saved("appc").AllowedChildren!).Exe);
+        Assert.Empty(_accounts.Removed);
+        Assert.Equal([@"LABOR\bediener01"], _state.Current.AddedGroupMembers);
+    }
+
+    [Fact]
+    public void Save_app_updates_an_approved_application_in_place()
+    {
+        _engine.Apply(Request(App("appa"), App("appb")));
+
+        _engine.SaveApp(App("appa", @"C:\Data\A2"));
+
+        var config = AppsConfigSerializer.Parse(File.ReadAllText(ConfigPath)).Config!;
+        Assert.Equal(["appa", "appb"], config.Apps.Select(a => a.Id));
+        Assert.Equal(@"C:\Data\A2", Saved("appa").DataDir);
+    }
+
     // spec: fix-wizard-findings/installation "Warning about data folder in the program folder" (command line and answer file)
     [Fact(SkipUnless = nameof(TestPlatform.IsWindows), SkipType = typeof(TestPlatform), Skip = TestPlatform.WindowsOnly)]
     public void Data_folder_in_program_folder_gives_a_warning_line()
@@ -158,6 +189,7 @@ public sealed class SetupEngineTests : IDisposable
         pw.AppendChar('x');
         _engine.Apply(new SetupRequest([App("appa")], true, pw, []));
         Assert.True(_state.Current.OperatorAccountCreatedBySetup);
+        File.WriteAllText(Path.Combine(_dir, "admin-password-checks.json"), "{}");
 
         _engine.Uninstall();
 
@@ -165,6 +197,7 @@ public sealed class SetupEngineTests : IDisposable
         Assert.True(_accounts.AppAccountRemoved);
         Assert.True(_accounts.GroupRemoved);
         Assert.False(File.Exists(Path.Combine(_dir, "apps.json")));
+        Assert.False(File.Exists(Path.Combine(_dir, "admin-password-checks.json"))); // fix-admin-password-lockout "Uninstall"
     }
 
     [Fact]

@@ -122,6 +122,71 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+
+          <!-- Approved applications and helper programs (simplify-helper-programs-ui, D4) -->
+          <StackPanel Margin="0,18,0,0" TextElement.FontSize="13"
+                      Visibility="{Binding HasPrograms, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{x:Static vm:SetupTexts.ProgramsHeading}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+            <Border BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,2" Padding="10,6">
+              <Grid TextElement.FontSize="12" TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource TextSecondary}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="200" />
+                  <ColumnDefinition Width="110" />
+                  <ColumnDefinition Width="120" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Static vm:SetupTexts.ProgramsColumnProgram}" />
+                <TextBlock Grid.Column="1" Text="{x:Static vm:SetupTexts.ProgramsColumnRole}" Margin="10,0,0,0" />
+                <TextBlock Grid.Column="2" Text="{x:Static vm:SetupTexts.ProgramsColumnCheck}" Margin="10,0,0,0" />
+                <TextBlock Grid.Column="3" Text="{x:Static vm:SetupTexts.ProgramsColumnState}" Margin="10,0,0,0" />
+              </Grid>
+            </Border>
+            <ItemsControl ItemsSource="{Binding Programs}" Focusable="False"
+                          AutomationProperties.AutomationId="VerifyProgramList"
+                          AutomationProperties.Name="{x:Static vm:SetupTexts.ProgramsHeading}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:ProgramRow}">
+                  <Border x:Name="Row" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" Padding="10,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="120" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel x:Name="Program" Margin="16,0,0,0">
+                        <TextBlock x:Name="Title" Text="{Binding Title}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="PathText" Text="{Binding Path}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" />
+                      </StackPanel>
+                      <TextBlock x:Name="Role" Grid.Column="1" Text="{Binding Role}" Margin="10,0,0,0" TextWrapping="Wrap" />
+                      <TextBlock x:Name="Check" Grid.Column="2" Text="{Binding Verification}" Margin="10,0,0,0" />
+                      <Border x:Name="Badge" Grid.Column="3" Margin="10,0,0,0" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left"
+                              VerticalAlignment="Top" Background="{StaticResource OkBackground}">
+                        <TextBlock x:Name="BadgeText" Text="{Binding StateText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OkForeground}" />
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsMain}" Value="True">
+                      <Setter TargetName="Program" Property="Margin" Value="0" />
+                      <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsNote}" Value="True">
+                      <Setter TargetName="Title" Property="Foreground" Value="{StaticResource TextSecondary}" />
+                      <Setter TargetName="PathText" Property="Visibility" Value="Collapsed" />
+                      <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                      <Setter TargetName="Program" Property="Grid.ColumnSpan" Value="4" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsDeviation}" Value="True">
+                      <Setter TargetName="Row" Property="Background" Value="{StaticResource DeviationRow}" />
+                      <Setter TargetName="Badge" Property="Background" Value="{StaticResource ErrorStrong}" />
+                      <Setter TargetName="BadgeText" Property="Foreground" Value="White" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </StackPanel>
 
         <!-- Deviation box (red) or passed box (green) -->

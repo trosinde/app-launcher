@@ -8,7 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AppStart.Setup.ViewModels;
 
-/// <summary>One allowed helper in the dialog "Allowed helper programs".</summary>
+/// <summary>One allowed helper program in the inline list "Helper programs" of wizard step 1.</summary>
 public sealed partial class HelperItem(AllowedChild entry, string state, bool stateOk) : ObservableObject
 {
     public AllowedChild Entry { get; } = entry;
@@ -30,49 +30,59 @@ public sealed partial class HelperItem(AllowedChild entry, string state, bool st
 }
 
 /// <summary>
-/// Dialog "Allowed helper programs" (docs/ui-designs/Helpers, spec installation "Other programs in the wizard"):
-/// add, remove, renew checksum, learn mode. Changes go back to the application row only with "Apply".
+/// The inline list "Helper programs" under "Protection for &lt;application&gt;" (docs/ui-designs/Main, change
+/// simplify-helper-programs-ui, spec installation "Other programs in the wizard"): Add EXE…, Learn…, Remove,
+/// Update checksum. Every change goes straight to the application row; the mode follows the list (design D1).
 /// </summary>
-public sealed partial class HelpersViewModel : ObservableObject
+public sealed partial class HelperListViewModel : ObservableObject
 {
     private readonly ISetupEngine _engine;
+    private readonly IUiServices _ui;
     private readonly AppItemViewModel _app;
-    private IUiServices _ui;
+    private readonly Func<AppItemViewModel, Task<string?>> _saveApp;
 
-    public HelpersViewModel(ISetupEngine engine, IUiServices ui, AppItemViewModel app)
+    /// <param name="saveApp">Saves the application before learning mode starts (design D2); returns an error text or null.</param>
+    public HelperListViewModel(ISetupEngine engine, IUiServices ui, AppItemViewModel app, Func<AppItemViewModel, Task<string?>> saveApp)
     {
         _engine = engine;
         _ui = ui;
         _app = app;
+        _saveApp = saveApp;
         foreach (var child in app.AllowedChildren)
         {
             Items.Add(ToItem(child));
         }
 
-        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(UnsignedWarning));
+        Items.CollectionChanged += (_, _) =>
+        {
+            _app.AllowedChildren = [.. Items.Select(i => i.Entry)];
+            OnPropertyChanged(nameof(UnsignedWarning));
+            OnPropertyChanged(nameof(HasItems));
+        };
     }
 
-    public event EventHandler<bool>? CloseRequested;
-
-    /// <summary>Dialogs opened from this dialog are owned by its window (set by the view layer).</summary>
-    public void SetUi(IUiServices ui) => _ui = ui;
-
-    public string Title => SetupTexts.Format(SetupTexts.HelpersTitleFormat, _app.Name);
-
-    public string Intro => SetupTexts.Format(SetupTexts.HelpersIntroFormat, _app.Name);
-
     public ObservableCollection<HelperItem> Items { get; } = [];
+
+    public bool HasItems => Items.Count > 0;
 
     /// <summary>Yellow box under the list: the first unsigned helper (design).</summary>
     public string? UnsignedWarning => Items.FirstOrDefault(i => i.IsUnsigned) is { } u ? SetupTexts.Format(SetupTexts.HelpersUnsignedFormat, u.FileName) : null;
 
+    /// <summary>Errors of the last action, shown inline under the list.</summary>
     [ObservableProperty]
     private string? _errorMessage;
 
-    /// <summary>The list after "Apply" (null when cancelled).</summary>
-    public IReadOnlyList<AllowedChild>? Result { get; private set; }
+    /// <summary>Note after "Learn…" saved the application (design D2 risk: "Cancel" keeps it).</summary>
+    [ObservableProperty]
+    private string? _savedNote;
 
-    [RelayCommand]
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddExeCommand), nameof(LearnCommand), nameof(RemoveCommand), nameof(RehashCommand))]
+    private bool _isBusy;
+
+    private bool CanEdit => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void AddExe()
     {
         ErrorMessage = null;
@@ -81,9 +91,8 @@ public sealed partial class HelpersViewModel : ObservableObject
         {
             try
             {
-                var allowShell = ChildProcessRules.IsShellOrScriptHost(file)
-                    && _ui.Confirm(SetupTexts.Format(SetupTexts.ConfirmShellHeadingFormat, Path.GetFileName(file)), SetupTexts.ConfirmShellText);
-                if (ChildProcessRules.IsShellOrScriptHost(file) && !allowShell)
+                var isShell = ChildProcessRules.IsShellOrScriptHost(file);
+                if (isShell && !_ui.Confirm(SetupTexts.Format(SetupTexts.ConfirmShellHeadingFormat, Path.GetFileName(file)), SetupTexts.ConfirmShellText))
                 {
                     continue;
                 }
@@ -94,7 +103,7 @@ public sealed partial class HelpersViewModel : ObservableObject
                     continue;
                 }
 
-                Upsert(_engine.InspectChild(file, allowShell));
+                Upsert(_engine.InspectChild(file, isShell));
             }
             catch (Exception ex)
             {
@@ -105,7 +114,7 @@ public sealed partial class HelpersViewModel : ObservableObject
         ErrorMessage = errors.Count > 0 ? string.Join(Environment.NewLine, errors) : null;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Remove()
     {
         foreach (var item in Items.Where(i => i.IsChecked).ToList())
@@ -115,7 +124,7 @@ public sealed partial class HelpersViewModel : ObservableObject
     }
 
     /// <summary>"Update checksum" for the checked SHA-256 entries (all SHA-256 entries when none is checked).</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Rehash()
     {
         ErrorMessage = null;
@@ -138,17 +147,28 @@ public sealed partial class HelpersViewModel : ObservableObject
         }
     }
 
-    public bool CanLearn => _app.IsReleased;
-
-    /// <summary>"Start learning mode…": learn dialog, then the proposals dialog; taken programs land in the list.</summary>
-    [RelayCommand]
-    private void StartLearning()
+    /// <summary>
+    /// "Learn…" (design D2): saves the application first, then the learn dialog and the suggestions dialog; applied
+    /// programs land in this list. When saving fails, learning mode does not start and the error is shown here.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private async Task LearnAsync()
     {
         ErrorMessage = null;
-        if (!_app.IsReleased)
+        IsBusy = true;
+        try
         {
-            ErrorMessage = SetupTexts.Format(SetupTexts.LearnNeedsReleaseFormat, _app.Name);
-            return;
+            if (await _saveApp(_app) is { } saveError)
+            {
+                ErrorMessage = saveError;
+                return;
+            }
+
+            SavedNote = SetupTexts.Format(SetupTexts.LearnSavedFormat, _app.Name);
+        }
+        finally
+        {
+            IsBusy = false;
         }
 
         var learn = new LearnViewModel(_engine, _app.Id, _app.Name, TimeProvider.System);
@@ -185,16 +205,6 @@ public sealed partial class HelpersViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private void Apply()
-    {
-        Result = [.. Items.Select(i => i.Entry)];
-        CloseRequested?.Invoke(this, true);
-    }
-
-    [RelayCommand]
-    private void Cancel() => CloseRequested?.Invoke(this, false);
-
     private void Upsert(AllowedChild entry)
     {
         var existing = Items.FirstOrDefault(i => ChildPrograms.SamePath(i.Exe, entry.Exe));
@@ -216,7 +226,7 @@ public sealed partial class HelpersViewModel : ObservableObject
             var check = _engine.VerifyChild(entry);
             if (check.Success)
             {
-                return new HelperItem(entry, SetupTexts.HelperStateOk, true);
+                return new HelperItem(entry, entry.Check == IntegrityCheck.Sha256 ? SetupTexts.HelperStateNotSigned : SetupTexts.HelperStateOk, true);
             }
 
             return check.Detail == string.Format(SetupEngineTexts.ChildMissing, entry.Exe)

@@ -52,7 +52,7 @@ $ViewFile = Join-Path $ViewDir 'AppStartShots.xml'
 $PublicLnk = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$TestAppName.lnk"
 
 $AllShots = @('startmenue.png', 'bootstrapper.png', 'setup-1.png', 'setup-2.png', 'setup-3-laeuft.png', 'setup-3.png',
-    'testapp.png', 'lernmodus.png', 'lernergebnis.png', 'hilfsprogramme.png', 'setup-weitere-programme.png', 'pruefansicht-ok.png', 'pruefansicht-abweichung.png', 'verify-konsole.png',
+    'testapp.png', 'lernmodus.png', 'lernergebnis.png', 'setup-weitere-programme.png', 'pruefansicht-ok.png', 'pruefansicht-abweichung.png', 'verify-konsole.png',
     'launcher-nicht-erreichbar.png', 'launcher-verweigert.png', 'ereignisanzeige.png')
 $Shots = [ordered]@{}
 foreach ($s in $AllShots) { $Shots[$s] = 'SKIP  not reached' }
@@ -143,7 +143,7 @@ function Invoke-Button($root, [string] $name, [int] $timeoutSec = 20) {
         }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
-    throw "Button \"$name\" not found or not enabled"
+    throw "Button `"$name`" not found or not enabled"
 }
 
 function Wait-TopWindow([scriptblock] $match, [int] $timeoutSec = 20) {
@@ -204,7 +204,7 @@ function Capture-LauncherDialog([pscredential] $op, [string] $lnk, [string] $fil
     $texts = (Get-WindowTexts $w) -join ' | '
     Write-Host "  Launcher message: '$($w.Current.Name)' $texts"
     if ($texts -like "*$expect*") { [void](Save-Shot $w $file) }
-    else { Set-ShotSkip @($file) "Message does not contain \"$expect\": $texts" }
+    else { Set-ShotSkip @($file) "Message does not contain `"$expect`": $texts" }
     Close-Process $p
 }
 
@@ -415,7 +415,7 @@ try {
 
     # ================================================================ 3b. helper programs and learn mode (add-allowed-child-processes 8.1)
     Write-Host "`n-- Other programs, learning mode"
-    $childFiles = @('lernmodus.png', 'lernergebnis.png', 'hilfsprogramme.png', 'setup-weitere-programme.png')
+    $childFiles = @('lernmodus.png', 'lernergebnis.png', 'setup-weitere-programme.png')
     $wiz = $null
     try {
         $wiz = Start-Process $SetupExe -WorkingDirectory $CurDir -PassThru
@@ -426,26 +426,11 @@ try {
         if ($item) { try { $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() } catch { } }
         Start-Sleep -Milliseconds 500
 
-        # "Other programs": Allowed helper programs only
-        $combo = Find-ById $win 'ChildModeBox'
-        if (-not $combo) { throw 'Selection "Other programs" (ChildModeBox) missing' }
-        $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-        Start-Sleep -Milliseconds 500
-        $opt = Find-ByName $combo 'Allowed helper programs only' ([System.Windows.Automation.ControlType]::ListItem)
-        if (-not $opt) { $opt = Find-ByName $UIA::RootElement 'Allowed helper programs only' ([System.Windows.Automation.ControlType]::ListItem) }
-        if (-not $opt) { throw 'Entry "Allowed helper programs only" not found' }
-        $opt.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-        try { $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
-        Start-Sleep -Milliseconds 500
-
-        # Dialog "Allowed helper programs" (still empty) -> Start learning mode…
-        $btn = Find-ById $win 'HelpersButton'
-        if (-not $btn) { throw 'Button "Helper programs…" missing' }
+        # simplify-helper-programs-ui: the helper list is inline under "Protection for …"; "Learn…" saves the app first (D2)
+        $btn = Find-ById $win 'HelperLearn'
+        if (-not $btn) { throw 'Button "Learn…" (HelperLearn) missing' }
         $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        $helpers = Wait-DialogWith $wiz.Id 'Start learning mode…' 20
-        if (-not $helpers) { throw 'Dialog "Allowed helper programs" does not appear' }
-        Invoke-Button $helpers 'Start learning mode…'
-        $learn = Wait-DialogWith $wiz.Id 'End learning mode' 30
+        $learn = Wait-DialogWith $wiz.Id 'End learning mode' 60
         if (-not $learn) { throw 'Dialog "Learning mode" does not appear' }
 
         # The operator uses the application: allowed helper (its grandchild cmd.exe) and the command prompt.
@@ -476,11 +461,10 @@ try {
         if (-not $take -or -not $take.Current.IsEnabled) { throw 'Button "Apply … programs" missing or disabled' }
         $take.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
-        # Back in "Allowed helper programs" with the TestHelper on the list
-        $helpers = Wait-DialogWith $wiz.Id 'AppStart.TestHelper.exe' 30
-        if (-not $helpers) { throw 'TestHelper is not in the list after applying' }
-        [void](Save-Shot $helpers 'hilfsprogramme.png')
-        Invoke-Button $helpers 'Apply'
+        # Back in step 1 with the TestHelper in the inline list; scroll the step down to show it
+        if (-not (Wait-Element $win 'AppStart.TestHelper.exe' 30)) { throw 'TestHelper is not in the inline list after applying' }
+        $scroll = Find-ById $win 'AppsScroll'
+        if ($scroll) { try { $scroll.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, 100) } catch { } }
         Start-Sleep -Seconds 1
         [void](Save-Shot $win 'setup-weitere-programme.png')
     } catch {
@@ -489,7 +473,8 @@ try {
         Stop-TestApps
         Stop-OperatorCmd
         if ($wiz -and -not $wiz.HasExited) {
-            # Leave the wizard without finishing: the list is only in the wizard, apps.json stays as it was.
+            # Leave the wizard without finishing: the applied helpers are only in the wizard; "Learn…" saved the
+            # TestApp unchanged before learning mode (D2), so apps.json stays as it was.
             for ($i = 0; $i -lt 3 -and -not $wiz.HasExited; $i++) {
                 foreach ($w in Get-ProcessWindows $wiz.Id) {
                     $yes = @('Yes', 'Ja') | ForEach-Object { Find-ByName $w $_ ([System.Windows.Automation.ControlType]::Button) } | Where-Object { $_ } | Select-Object -First 1 # MessageBox buttons follow the Windows language
@@ -510,7 +495,7 @@ try {
             $w = Wait-ProcessWindow $p.Id 60
             if (-not $w) { throw 'Verification view does not appear' }
             $box = Wait-Element $w $expect 90
-            if (-not $box) { throw "\"$expect\" does not appear: $((Get-WindowTexts $w) -join ' | ')" }
+            if (-not $box) { throw "`"$expect`" does not appear: $((Get-WindowTexts $w) -join ' | ')" }
             if ($box.Current.IsOffscreen) {
                 try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Maximized'); Start-Sleep -Milliseconds 800 } catch { }
             }

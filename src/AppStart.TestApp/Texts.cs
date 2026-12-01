@@ -51,6 +51,47 @@ public static class Texts
     public const string SavedAt = "Saved at {0:HH:mm:ss}";
     public const string SaveFailed = "Saving failed: {0}";
 
+    // simplify-helper-programs-ui, task 4.1: probes (design D5). Each button run writes one result file.
+    public const string ProbesHeading = "Probes";
+    public const string ProbeAllButton = "Run all probes";
+    public const string ProbeAdminButton = "Probe admin rights";
+    public const string ProbeDataButton = "Probe data folder";
+    public const string ProbeRegistryButton = "Probe registry key";
+    public const string ProbeHelperButton = "Probe allowed helper";
+    public const string ProbeBlockedButton = "Probe blocked helper";
+    public const string ProbeShellButton = "Probe shell";
+
+    public const string ProbeLabelAdmin = "Admin rights (token)";
+    public const string ProbeLabelDataRead = "Data folder: read";
+    public const string ProbeLabelDataWrite = "Data folder: write";
+    public const string ProbeLabelRegistryRead = "Registry key: read";
+    public const string ProbeLabelRegistryWrite = "Registry key: write";
+    public const string ProbeLabelHelper = "Start of the allowed helper";
+    public const string ProbeLabelBlocked = "Start of a non-allowed program";
+    public const string ProbeLabelShell = "Start of a shell (cmd.exe)";
+    public const string ProbeLabelGrandchild = "Grandchild cmd.exe";
+    public const string ProbeLabelOfHelper = "TestHelper – {0}";
+
+    public const string OutcomeGranted = "Access granted";
+    public const string OutcomeDenied = "Access denied";
+    public const string OutcomeStarted = "Started";
+    public const string OutcomeEnded = "Ended by AppStart";
+    public const string OutcomeBlocked = "Blocked by job object";
+    public const string OutcomeMissing = "Not found";
+    public const string OutcomeError = "Failed";
+    public const string OutcomeNone = "must not run";
+    public const string OutcomeSeparator = " or ";
+
+    public const string ProbeNotRun = "Not run yet";
+    public const string ProbeValue = "{0} (expected: {1})";
+    public const string ProbeValueMarker = "{0} (expected: {1}), probe marker: {2}";
+    public const string BadgeAsExpected = "As expected";
+    public const string BadgeNotAsExpected = "Not as expected";
+
+    public const string ProbesRunning = "Probes running …";
+    public const string ProbesDone = "Probes finished at {0:HH:mm:ss}: {1} of {2} as expected. Result file: {3}";
+    public const string ProbesWriteFailed = "The result file could not be written: {0}";
+
     public const string NoAdminTitle = "AppStart TestApp";
     public const string NoAdminMessage =
         "The test application needs administrator rights and will exit.\n\n" +

@@ -14,8 +14,8 @@ This page explains what happens when an application starts, which accounts and f
 | **Group** `AppStart Users` | Only its members may start applications through AppStart |
 | **Launcher** | Small EXE behind every shortcut; sends the start request to the service |
 | **Named pipe** | Local channel between launcher and service. Not reachable from other computers. |
-| **Job object** | Windows mechanism that groups all processes of an application: in mode "Blocked (recommended)" with a limit of one process, in mode "Allowed helper programs only" monitored by the service |
-| **Helper program** | Program that an application starts itself (export, updater, PDF viewer). In mode "Allowed helper programs only" it runs only if it is on the application's list. |
+| **Job object** | Windows mechanism that groups all processes of an application: with an empty helper list (mode `blocked`) with a limit of one process, with helper programs on the list (mode `allowlist`) monitored by the service |
+| **Helper program** | Program that an application starts itself (export, updater, PDF viewer). It runs only if it is on the application's list "Helper programs" (wizard step 1, under "Protection for …"). It gets no shortcut and is never started by the launcher. |
 | **Learning mode** | For a limited time (5–120 minutes) the service records which programs an application starts instead of ending them; the suggestions can be adopted |
 | **S4U logon** | The service logs on `appstart-app` without knowing a password |
 | **Thumbprint** | Unique fingerprint of a certificate |
@@ -156,7 +156,7 @@ Log **Application**, source **AppStart**.
 | 1000 | Service AppStart started, pipe ready |
 | 1001 | Service AppStart stopped |
 | 1100 | Launch succeeded |
-| 1101 | Helper program allowed (mode "Allowed helper programs only") |
+| 1101 | Helper program allowed (on the list, mode `allowlist`) |
 | 1102 | Learning mode: program recorded |
 | 1200 | Launch denied (unknown-app): AppId is not approved in apps.json |
 | 1201 | Launch denied (integrity): signature or checksum wrong |

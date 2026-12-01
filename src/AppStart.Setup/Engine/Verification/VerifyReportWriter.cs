@@ -20,7 +20,11 @@ public static class VerifyReportWriter
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter<CheckOutcome>() },
+        Converters =
+        {
+            new JsonStringEnumConverter<CheckOutcome>(),
+            new JsonStringEnumConverter<ProgramState>(),
+        },
     });
 
     /// <summary>verify-yyyy-MM-dd-HHmmss (local time of the report).</summary>
@@ -116,6 +120,8 @@ public static class VerifyReportWriter
 
         sb.Append("</tbody>\n</table>\n");
 
+        Applications(sb, report.Applications ?? []);
+
         // Verdict
         if (report.Deviations > 0)
         {
@@ -143,6 +149,53 @@ public static class VerifyReportWriter
           .Append(E(VerificationTexts.SignatureCustomer)).Append("</div>\n</footer>\n");
         sb.Append("</main>\n</body>\n</html>\n");
         return sb.ToString();
+    }
+
+    // simplify-helper-programs-ui, spec verification "Applications and helper programs in the report" (D4).
+    private static void Applications(StringBuilder sb, IReadOnlyList<ApprovedApplication> apps)
+    {
+        if (apps.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("<section class=\"programs\" id=\"applications\">\n<h2>").Append(E(VerificationTexts.ApplicationsTitle)).Append("</h2>\n");
+        sb.Append("<table>\n<thead>\n<tr><th>").Append(E(VerificationTexts.ColumnProgram)).Append("</th><th>")
+          .Append(E(VerificationTexts.ColumnRole)).Append("</th><th>")
+          .Append(E(VerificationTexts.ColumnVerification)).Append("</th><th class=\"state\">")
+          .Append(E(VerificationTexts.ColumnState)).Append("</th></tr>\n</thead>\n<tbody>\n");
+        foreach (var app in apps)
+        {
+            ProgramRow(sb, "<strong>" + E(app.Name) + "</strong> (" + E(app.AppId) + ")", app.Exe, indent: false,
+                VerificationTexts.RoleMainApplication, app.Check, app.State);
+            foreach (var helper in app.Helpers)
+            {
+                ProgramRow(sb, E(Path.GetFileName(helper.Path)), helper.Path, indent: true, VerificationTexts.RoleHelper, helper.Check, helper.State);
+            }
+
+            var note = app.ChildProcesses == Core.Configuration.ChildProcessMode.All ? VerificationTexts.AllOtherProgramsAllowed
+                : app.Helpers.Count == 0 ? VerificationTexts.NoHelpers
+                : null;
+            if (note is not null)
+            {
+                sb.Append("<tr class=\"note\"><td class=\"indent muted\" colspan=\"4\">").Append(E(note)).Append("</td></tr>\n");
+            }
+        }
+
+        sb.Append("</tbody>\n</table>\n</section>\n");
+    }
+
+    private static void ProgramRow(StringBuilder sb, string encodedTitle, string path, bool indent, string role,
+        Core.Configuration.IntegrityCheck check, ProgramState state)
+    {
+        var deviation = state == ProgramState.Deviation;
+        sb.Append(deviation ? "<tr class=\"fail\">" : "<tr>");
+        sb.Append(indent ? "<td class=\"indent\">" : "<td>").Append(encodedTitle).Append("<br><span class=\"muted\">")
+          .Append(E(path)).Append("</span></td>");
+        sb.Append("<td>").Append(E(role)).Append("</td>");
+        sb.Append("<td>").Append(E(check == Core.Configuration.IntegrityCheck.Signature ? VerificationTexts.CheckSignature : VerificationTexts.CheckSha256)).Append("</td>");
+        sb.Append("<td><span class=\"pill ").Append(deviation ? "pill-fail" : "pill-ok").Append("\">")
+          .Append(E(deviation ? VerificationTexts.StateDeviation : VerificationTexts.StateOk)).Append("</span></td></tr>\n");
     }
 
     private static string FormatDate(VerifyReport report) =>
@@ -200,6 +253,14 @@ public static class VerifyReportWriter
         .pill{font-weight:600;padding:3px 8px;border-radius:4px;font-size:13px;white-space:nowrap}
         .pill-ok{background:#e3f2e6;color:#1e6b33}
         .pill-fail{background:#b3261e;color:#ffffff}
+        .programs{display:flex;flex-direction:column;gap:8px;font-size:13px}
+        .programs h2{margin:0;font-size:16px;font-weight:600}
+        .programs table{font-size:13px}
+        .programs th{padding:6px 10px}
+        .programs th.state{width:120px}
+        .programs td{padding:6px 10px}
+        .programs td.indent{padding-left:26px}
+        .programs .pill{padding:2px 8px;font-size:12px}
         .box{border-radius:4px;padding:12px 16px;font-size:14px;display:flex;flex-direction:column;gap:4px}
         .box ul{margin:0;padding-left:18px}
         .box-fail{background:#fbe9e7}

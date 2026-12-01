@@ -8,18 +8,18 @@ namespace AppStart.Setup.ViewModels;
 /// <summary>One application row of wizard step 1 with its protection settings.</summary>
 public sealed partial class AppItemViewModel : ObservableObject
 {
-    private ChildProcessMode _childMode;
+    private bool _allowAll;
     private IReadOnlyList<AllowedChild> _allowedChildren;
 
     public AppItemViewModel(AppCandidate candidate, bool isSelected, bool isReleased)
     {
         Candidate = candidate;
         _isSelected = isSelected;
-        IsReleased = isReleased;
+        _isReleased = isReleased;
         _dataDir = candidate.DataDir ?? string.Empty;
         _registryKey = candidate.RegistryKey ?? string.Empty;
-        _childMode = candidate.ChildProcesses;
-        _allowedChildren = candidate.AllowedChildren ?? [];
+        _allowAll = candidate.ChildProcesses == ChildProcessMode.All;
+        _allowedChildren = candidate.ChildProcesses == ChildProcessMode.Allowlist ? candidate.AllowedChildren ?? [] : [];
     }
 
     public static AppItemViewModel FromEntry(AppEntry entry) => new(
@@ -30,8 +30,12 @@ public sealed partial class AppItemViewModel : ObservableObject
 
     public AppCandidate Candidate { get; }
 
-    /// <summary>Already released in apps.json (pre-filled from LoadCurrent).</summary>
-    public bool IsReleased { get; }
+    /// <summary>Already released in apps.json (pre-filled from LoadCurrent, or saved by "Learn…").</summary>
+    [ObservableProperty]
+    private bool _isReleased;
+
+    /// <summary>"Learn…" saved the application (design D2); it is approved from now on.</summary>
+    public void MarkReleased() => IsReleased = true;
 
     public string Id => Candidate.Id;
 
@@ -65,40 +69,41 @@ public sealed partial class AppItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(RegistryKeyError), nameof(IsValid))]
     private string _registryKey;
 
-    // ------------------------------------------------------------------ further programs (add-allowed-child-processes)
+    // ------------------------------------------------------------------ helper programs (simplify-helper-programs-ui)
 
-    /// <summary>Asked before "All allowed (unsafe)" is taken (wizard sets it; false keeps the old mode).</summary>
+    /// <summary>Asked before "All other programs allowed" is taken (wizard sets it; false keeps the check box off).</summary>
     public Func<AppItemViewModel, bool>? ConfirmAllowAll { get; set; }
 
-    public IReadOnlyList<string> ChildModeOptions { get; } = [SetupTexts.ChildModeBlocked, SetupTexts.ChildModeAllowlist, SetupTexts.ChildModeAll];
+    /// <summary>The inline list "Helper programs" (set by the wizard, which knows engine and dialogs).</summary>
+    [ObservableProperty]
+    private HelperListViewModel? _helpers;
 
-    public ChildProcessMode ChildMode
+    /// <summary>Check box "All other programs allowed (unsafe)" below the list; needs a confirmation (spec "All allowed").</summary>
+    public bool AllowAllChildren
     {
-        get => _childMode;
+        get => _allowAll;
         set
         {
-            if (value == _childMode)
+            if (value == _allowAll)
             {
                 return;
             }
 
-            if (value == ChildProcessMode.All && ConfirmAllowAll is { } confirm && !confirm(this))
+            if (value && ConfirmAllowAll is { } confirm && !confirm(this))
             {
-                OnPropertyChanged(nameof(ChildModeIndex)); // the combo box shows the old mode again
+                OnPropertyChanged(); // the check box shows the old state again
                 return;
             }
 
-            _childMode = value;
+            _allowAll = value;
             OnChildrenChanged();
         }
     }
 
-    /// <summary>Index into <see cref="ChildModeOptions"/> (blocked, allowlist, all) for the combo box.</summary>
-    public int ChildModeIndex
-    {
-        get => (int)ChildMode;
-        set => ChildMode = (ChildProcessMode)Math.Clamp(value, 0, 2);
-    }
+    /// <summary>Design D1: the mode follows the list. Empty list = blocked, entries = allowlist, check box = all.</summary>
+    public ChildProcessMode ChildMode => _allowAll ? ChildProcessMode.All
+        : _allowedChildren.Count > 0 ? ChildProcessMode.Allowlist
+        : ChildProcessMode.Blocked;
 
     public IReadOnlyList<AllowedChild> AllowedChildren
     {
@@ -110,9 +115,9 @@ public sealed partial class AppItemViewModel : ObservableObject
         }
     }
 
-    public bool IsAllowlist => ChildMode == ChildProcessMode.Allowlist;
+    public bool HasAllowedChildren => _allowedChildren.Count > 0;
 
-    /// <summary>Column "Other programs" of the list.</summary>
+    /// <summary>Column "Helper programs" of the application list.</summary>
     public string ChildSummary => ChildMode switch
     {
         ChildProcessMode.Allowlist => SetupTexts.Format(SetupTexts.ChildSummaryAllowlistFormat, AllowedChildren.Count),
@@ -120,28 +125,24 @@ public sealed partial class AppItemViewModel : ObservableObject
         _ => SetupTexts.ChildSummaryBlocked,
     };
 
-    public string HelpersButtonText => SetupTexts.Format(SetupTexts.ButtonHelpersFormat, AllowedChildren.Count);
+    /// <summary>One line of explanation under the heading "Helper programs" (design D3).</summary>
+    public string HelpersExplanation => SetupTexts.Format(SetupTexts.HelpersExplanationFormat, Name);
 
     public string ChildHint => ChildMode switch
     {
         ChildProcessMode.Allowlist => SetupTexts.Format(SetupTexts.ChildHintAllowlistFormat, Name),
         ChildProcessMode.All => SetupTexts.Format(SetupTexts.ChildHintAllFormat, Name),
-        _ => SetupTexts.Format(SetupTexts.ChildHintBlocked, Name),
+        _ => SetupTexts.Format(SetupTexts.ChildHintBlockedFormat, Name),
     };
-
-    /// <summary>allowlist needs at least one entry (design D1).</summary>
-    public string? ChildError => IsAllowlist && AllowedChildren.Count == 0 ? SetupTexts.ChildAllowlistEmpty : null;
 
     private void OnChildrenChanged()
     {
+        OnPropertyChanged(nameof(AllowAllChildren));
         OnPropertyChanged(nameof(ChildMode));
-        OnPropertyChanged(nameof(ChildModeIndex));
         OnPropertyChanged(nameof(AllowedChildren));
-        OnPropertyChanged(nameof(IsAllowlist));
+        OnPropertyChanged(nameof(HasAllowedChildren));
         OnPropertyChanged(nameof(ChildSummary));
-        OnPropertyChanged(nameof(HelpersButtonText));
         OnPropertyChanged(nameof(ChildHint));
-        OnPropertyChanged(nameof(ChildError));
         OnPropertyChanged(nameof(IsValid));
     }
 
@@ -153,7 +154,7 @@ public sealed partial class AppItemViewModel : ObservableObject
     /// <summary>Validation message for the registry key, null when valid (empty is allowed).</summary>
     public string? RegistryKeyError => IsValidRegistryKey(RegistryKey) ? null : SetupTexts.RegistryKeyInvalid;
 
-    public bool IsValid => DataDirError is null && RegistryKeyError is null && ChildError is null
+    public bool IsValid => DataDirError is null && RegistryKeyError is null
         && (!DataDirInProgramFolder || DataDirRiskAccepted);
 
     public static bool IsValidRegistryKey(string? key)

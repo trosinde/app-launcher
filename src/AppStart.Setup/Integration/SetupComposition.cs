@@ -8,8 +8,8 @@ internal static class SetupComposition
     public static SetupEngine CreateEngine()
     {
         var paths = SetupPaths.Default;
-        var accounts = new Engine.Accounts.AccountService();
         var protection = new Engine.Protection.ProtectionService();
+        var accounts = new Engine.Accounts.AccountService(new Engine.Accounts.AdminPasswordCheckStore(protection));
         var shortcuts = Engine.Shortcuts.ShortcutService.CreateDefault();
         var verifier = new Engine.Verification.Verifier(
             accounts, protection, shortcuts, new Engine.Verification.SystemProbe(),

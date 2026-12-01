@@ -29,9 +29,6 @@ public interface IUiServices
     /// <summary>Warning with "Yes"/"No"; true only for "Yes" (add-allowed-child-processes: "All allowed", shells).</summary>
     bool Confirm(string heading, string text);
 
-    /// <summary>Dialog "Allowed helper programs"; true after "Apply".</summary>
-    bool ShowHelpers(HelpersViewModel viewModel);
-
     /// <summary>Dialog "Learning mode running" (modal until finished or cancelled).</summary>
     void ShowLearn(LearnViewModel viewModel);
 

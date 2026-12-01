@@ -28,13 +28,24 @@ public sealed class AccountService : IAccountService
     private const string OperatorGroupDescription = "AppStart: members may start approved applications through the launcher";
 
     private readonly string machineName;
+    private readonly IAdminPasswordCheckStore? adminPasswordChecks;
 
     public AccountService()
         : this(Environment.MachineName)
     {
     }
 
-    internal AccountService(string machineName) => this.machineName = machineName;
+    /// <param name="adminPasswordChecks">Stored results of "Administrators with password"; null = check every account each time.</param>
+    public AccountService(IAdminPasswordCheckStore? adminPasswordChecks)
+        : this(Environment.MachineName, adminPasswordChecks)
+    {
+    }
+
+    internal AccountService(string machineName, IAdminPasswordCheckStore? adminPasswordChecks = null)
+    {
+        this.machineName = machineName;
+        this.adminPasswordChecks = adminPasswordChecks;
+    }
 
     public SecurityIdentifier EnsureAppAccount()
     {
@@ -183,35 +194,38 @@ public sealed class AccountService : IAccountService
 
     public IReadOnlyList<AdminPasswordFinding> FindAdministratorsWithoutPassword()
     {
-        var findings = new List<AdminPasswordFinding>();
-        using var context = MachineContext();
-        using var searcher = new PrincipalSearcher(new UserPrincipal(context));
-        foreach (var principal in searcher.FindAll())
+        var admins = new List<AdminCandidate>();
+        using (var context = MachineContext())
+        using (var searcher = new PrincipalSearcher(new UserPrincipal(context)))
         {
-            using (principal)
+            foreach (var principal in searcher.FindAll())
             {
-                if (principal is not UserPrincipal { Enabled: true, Sid: { } sid } user
-                    || !LocalAccountsNative.GetEffectiveGroups(sid).Contains(AdministratorsSid))
+                using (principal)
                 {
-                    continue;
-                }
-
-                var error = LocalAccountsNative.LogonWithEmptyPassword(user.SamAccountName);
-                var qualified = $"{machineName}\\{user.SamAccountName}";
-                switch (ClassifyEmptyPasswordLogon(error))
-                {
-                    case EmptyPasswordLogon.Empty:
-                        findings.Add(new AdminPasswordFinding(qualified, null));
-                        break;
-                    case EmptyPasswordLogon.Unknown:
-                        findings.Add(new AdminPasswordFinding(qualified, error));
-                        break;
+                    if (principal is UserPrincipal { Enabled: true, Sid: { } sid } user
+                        && LocalAccountsNative.GetEffectiveGroups(sid).Contains(AdministratorsSid))
+                    {
+                        admins.Add(new AdminCandidate(sid.Value, $"{machineName}\\{user.SamAccountName}", user.SamAccountName, ToUtc(user.LastPasswordSet)));
+                    }
                 }
             }
         }
 
+        // spec fix-admin-password-lockout: at most one empty-password logon per account and password change.
+        var stored = adminPasswordChecks?.Load() ?? [];
+        var (findings, checks) = AdminPasswordEvaluation.Evaluate(admins, stored, a => LocalAccountsNative.LogonWithEmptyPassword(a.SamName));
+        if (adminPasswordChecks is not null && !(stored.Count == checks.Count && stored.All(checks.Contains)))
+        {
+            adminPasswordChecks.Save(checks);
+        }
+
         return findings;
     }
+
+    // UserPrincipal.LastPasswordSet is UTC for the machine context; Unspecified is treated as UTC.
+    private static DateTime? ToUtc(DateTime? value) => value is { } v
+        ? (v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : DateTime.SpecifyKind(v, DateTimeKind.Utc))
+        : null;
 
     internal enum EmptyPasswordLogon
     {

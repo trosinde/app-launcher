@@ -9,17 +9,19 @@
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{x:Static local:Texts.WindowTitle}"
         Icon="Assets/TestApp.ico"
-        Width="720" Height="600" MinWidth="560" MinHeight="520"
+        Width="820" Height="900" MinWidth="640" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource WindowBackground}"
         FontFamily="Segoe UI" Foreground="{StaticResource TextPrimary}">
 
+  <!-- AutomationIds on every button and list: the e2e suite drives the TestApp through UI Automation (design D6). -->
   <Grid Margin="26,22">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
@@ -31,7 +33,7 @@
 
     <!-- Status list -->
     <Border Grid.Row="1" Style="{StaticResource Card}">
-      <ItemsControl ItemsSource="{Binding Rows}" AutomationProperties.Name="State">
+      <ItemsControl ItemsSource="{Binding Rows}" AutomationProperties.Name="State" AutomationProperties.AutomationId="StatusList">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="{x:Type vm:StatusRow}">
             <Border x:Name="RowBorder" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="14,10">
@@ -69,25 +71,83 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <TextBox x:Name="TestValueBox" Text="{Binding TestValue, UpdateSourceTrigger=PropertyChanged}" FontSize="13" VerticalContentAlignment="Center" />
-          <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}"
+          <TextBox x:Name="TestValueBox" AutomationProperties.AutomationId="TestValueBox"
+                   Text="{Binding TestValue, UpdateSourceTrigger=PropertyChanged}" FontSize="13" VerticalContentAlignment="Center" />
+          <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" AutomationProperties.AutomationId="SaveButton"
                   Content="{x:Static local:Texts.SaveButton}" Command="{Binding SaveCommand}" />
         </Grid>
       </StackPanel>
     </Border>
 
-    <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TextSecondary}"
-               VerticalAlignment="Bottom" Margin="0,8" />
+    <!-- Probes (spec test-applications, task 4.1): one result file per button click -->
+    <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14,12" DataContext="{Binding Probes}">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="{x:Static local:Texts.ProbesHeading}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
+        <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+          <WrapPanel.Resources>
+            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+              <Setter Property="Margin" Value="0,0,8,8" />
+              <Setter Property="Command" Value="{Binding RunProbesCommand}" />
+            </Style>
+          </WrapPanel.Resources>
+          <Button Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Command="{Binding RunProbesCommand}" CommandParameter="all"
+                  AutomationProperties.AutomationId="ProbeAllButton" Content="{x:Static local:Texts.ProbeAllButton}" />
+          <Button CommandParameter="admin" AutomationProperties.AutomationId="ProbeAdminButton" Content="{x:Static local:Texts.ProbeAdminButton}" />
+          <Button CommandParameter="data" AutomationProperties.AutomationId="ProbeDataButton" Content="{x:Static local:Texts.ProbeDataButton}" />
+          <Button CommandParameter="registry" AutomationProperties.AutomationId="ProbeRegistryButton" Content="{x:Static local:Texts.ProbeRegistryButton}" />
+          <Button CommandParameter="helper" AutomationProperties.AutomationId="ProbeHelperButton" Content="{x:Static local:Texts.ProbeHelperButton}" />
+          <Button CommandParameter="blocked" AutomationProperties.AutomationId="ProbeBlockedButton" Content="{x:Static local:Texts.ProbeBlockedButton}" />
+          <Button CommandParameter="shell" AutomationProperties.AutomationId="ProbeShellButton" Content="{x:Static local:Texts.ProbeShellButton}" />
+        </WrapPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Rows}" AutomationProperties.Name="{x:Static local:Texts.ProbesHeading}" AutomationProperties.AutomationId="ProbeResults">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type vm:ProbeRow}">
+                <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="0,6" ToolTip="{Binding Detail}">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="250" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" MinWidth="120" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource TextSecondary}" FontSize="13" VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="{Binding AutomationId, StringFormat={}{0}.Label}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
+                               AutomationProperties.AutomationId="{Binding AutomationId, StringFormat={}{0}.Value}" />
+                    <Border Grid.Column="2" Style="{StaticResource Badge}">
+                      <TextBlock Text="{Binding Badge}" Style="{StaticResource BadgeText}"
+                                 AutomationProperties.AutomationId="{Binding AutomationId, StringFormat={}{0}.Badge}" />
+                    </Border>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Grid.Row="3" Text="{Binding Status}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"
+                   Margin="0,8,0,0" AutomationProperties.AutomationId="ProbeStatus" ToolTip="{Binding ResultFile}" />
+      </Grid>
+    </Border>
+
+    <TextBlock Grid.Row="4" Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TextSecondary}"
+               VerticalAlignment="Bottom" Margin="0,8" AutomationProperties.AutomationId="StatusMessage" />
 
     <!-- Actions -->
-    <Grid Grid.Row="4">
+    <Grid Grid.Row="5">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-        <Button Style="{StaticResource SecondaryButton}"
+        <Button Style="{StaticResource SecondaryButton}" AutomationProperties.AutomationId="CommandPromptButton"
                 Content="{x:Static local:Texts.CommandPromptButton}" Command="{Binding StartCommandPromptCommand}" />
-        <Button Margin="8,0,0,0" Style="{StaticResource SecondaryButton}"
+        <Button Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" AutomationProperties.AutomationId="HelperButton"
                 Content="{x:Static local:Texts.HelperButton}" Command="{Binding StartHelperCommand}" />
       </StackPanel>
-      <Button HorizontalAlignment="Right" Style="{StaticResource PrimaryButton}" IsDefault="True"
+      <Button HorizontalAlignment="Right" Style="{StaticResource PrimaryButton}" IsDefault="True" AutomationProperties.AutomationId="RecheckButton"
               Content="{x:Static local:Texts.RecheckButton}" Command="{Binding RecheckCommand}" />
     </Grid>
   </Grid>
