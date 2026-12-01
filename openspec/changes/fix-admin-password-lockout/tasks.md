@@ -13,4 +13,4 @@
 
 ## 3. Completion
 - [x] 3.1 Manual chapter 06: at most one failed logon per administrator and password change; completeness test green
-- [ ] 3.2 (unit tests green 30.11.2026, 801 tests; open: E2E on the test VM) All tests green, E2E on the test VM (release candidate)
+- [x] 3.2 (unit tests green, 802 tests; E2E green on the test VM with v0.5.1-rc.6, run 46535620868, tests/e2e/uat/2026-12-01-release-rc6) All tests green, E2E on the test VM (release candidate)
