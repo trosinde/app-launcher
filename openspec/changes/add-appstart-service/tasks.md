@@ -2,7 +2,7 @@
 - [x] 1.1 S4U-Anmeldung für appstart-app aus dem Dienst prüfen; sonst Passwort mit DPAPI LocalMachine
 - [x] 1.2 Anzeige der Applikation in der User-Session (WinSta0\Default) als appstart-app prüfen
 - [x] 1.3 Velopack MSI per-machine: Lauf von Setup nach Installation, Dienst stoppen bei Update, Deinstallation; Ergebnis dokumentieren, sonst Fallback WiX MSI vorschlagen
-- [ ] 1.4 Je Ziel-Applikation prüfen: läuft sie ohne Kindprozesse, wo liegen Daten und Registry-Key
+- [x] 1.4 (01.12.2026 vom Maintainer auf einem Zielsystem geprüft; Ergebnisse je Applikation nicht im Repository) Je Ziel-Applikation prüfen: läuft sie ohne Kindprozesse, wo liegen Daten und Registry-Key
 
 ## 2. Testapplikation (zuerst, dient allen weiteren Tests)
 - [x] 2.1 AppStart.TestApp: WPF (MVVM), Manifest requireAdministrator
@@ -47,7 +47,7 @@
 - [x] 8.1 Unit-Tests Core
 - [x] 8.2 Integrationstests auf Windows-VM für alle Scenarios, inkl. Missbrauchsversuche
 - [x] 8.3 Abnahmetest mit der TestApp (7 Schritte im Konzept)
-- [ ] 8.4 (automatisierbarer Teil erledigt: tests/e2e/Invoke-OperationsTests.ps1; offen: manuelle Tests M1–M9 in tests/e2e/MANUAL-TESTS.md) Mehrbenutzer, Remote Desktop, Sperrbildschirm, Neustart, Update einer Applikation, Deinstallation
+- [x] 8.4 (automatisierbarer Teil: tests/e2e/Invoke-OperationsTests.ps1; manuelle Tests M1–M9 am 01.12.2026 vom Maintainer auf einem Zielsystem bestätigt, Protokoll in tests/e2e/MANUAL-TESTS.md) Mehrbenutzer, Remote Desktop, Sperrbildschirm, Neustart, Update einer Applikation, Deinstallation
 - [x] 8.5 Installationstests: Bootstrapper, stille MSI-Installation als SYSTEM, Update über eingerichtete Installation, Abbruch im Wizard, msiexec-Fehlercodes, Windows 10
 
 ## 9. Prüfung nach Serviceeinsatz

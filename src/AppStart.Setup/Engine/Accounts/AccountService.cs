@@ -326,7 +326,8 @@ public sealed class AccountService : IAccountService
         }
     }
 
-    // Rights first (no orphaned SID in the policy), then the profile, then the account.
+    // Rights first (no orphaned SID in the policy), then the profile, then the account. If the profile cannot be
+    // deleted (hive still loaded), the account stays so that a second uninstall finds it (complete-uninstall D3).
     private static void RemoveUser(string samName)
     {
         using var context = MachineContext();
@@ -342,8 +343,30 @@ public sealed class AccountService : IAccountService
             policy.RemoveAllRights(sid);
         }
 
-        LocalAccountsNative.DeleteProfile(sid);
+        RetryWhileInUse(() => LocalAccountsNative.DeleteProfile(sid), ProfileDeleteAttempts, Thread.Sleep);
         user.Delete();
+    }
+
+    internal const int ProfileDeleteAttempts = 10;
+
+    /// <summary>
+    /// Runs <paramref name="action"/> up to <paramref name="attempts"/> times, one second apart, as long as it fails with
+    /// an exception (the profile service unloads a hive a moment after its last process ended). Rethrows the last one.
+    /// </summary>
+    internal static void RetryWhileInUse(Action action, int attempts, Action<TimeSpan> sleep)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex) when (attempt < attempts && ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or IOException)
+            {
+                sleep(TimeSpan.FromSeconds(1));
+            }
+        }
     }
 
     private SecurityIdentifier? ResolveLocal(string samName) => LocalAccountsNative.Lookup($"{machineName}\\{samName}")?.Sid;

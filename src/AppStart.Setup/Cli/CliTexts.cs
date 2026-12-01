@@ -75,5 +75,6 @@ public static class CliTexts
     public const string ConfigOption = "Answer file (JSON) with applications, protection, other programs and operators.";
     public const string ReplaceOption = "Applications that are not in the answer file are removed.";
 
-    public const string UninstallDescription = "Restores everything the setup changed (run before uninstalling the MSI).";
+    public const string UninstallDescription = "Removes AppStart completely, like Settings → Apps → Uninstall: restores shortcuts and permissions, deletes accounts, group, profiles and all data, then uninstalls the program.";
+    public const string FromInstallerOption = "Used by the Windows Installer while it uninstalls AppStart: removes setup and data, not the program.";
 }

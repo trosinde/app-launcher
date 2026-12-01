@@ -1,0 +1,3 @@
+// Uninstall (complete-uninstall D3): owner of running processes, to close the applications of appstart-app.
+OpenProcess
+OpenProcessToken

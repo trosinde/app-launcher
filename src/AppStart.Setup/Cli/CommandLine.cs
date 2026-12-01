@@ -101,8 +101,10 @@ internal static class CommandLine
         verify.SetAction(r => r.GetValue(ui) ? Views.WizardLauncher.ShowVerify(engineFactory()) : Verify(engineFactory(), r.GetValue(report)));
         root.Subcommands.Add(verify);
 
-        var uninstall = new Command("uninstall", CliTexts.UninstallDescription);
-        uninstall.SetAction(_ => Print(engineFactory().Uninstall()));
+        // uninstall [--from-installer] (complete-uninstall design D3/D4)
+        var fromInstaller = new Option<bool>("--from-installer") { Description = CliTexts.FromInstallerOption, Hidden = true };
+        var uninstall = new Command("uninstall", CliTexts.UninstallDescription) { fromInstaller };
+        uninstall.SetAction(r => Print(r.GetValue(fromInstaller) ? engineFactory().Uninstall() : engineFactory().UninstallCompletely()));
         root.Subcommands.Add(uninstall);
 
         // Hidden: called by the Velopack hooks of the service (design D5) for AppStart's own Start menu entries.

@@ -24,7 +24,8 @@ Last run: 11/15/2026, Windows 11 Pro 10.0.26300, MSI 0.1.0-dev.2 (with launcher,
 
 `Invoke-SetupE2E.ps1 -MsiPath <msi>` (as admin): install the MSI, `add` TestApp with data folder and
 registry key, `add-user`, `list`, `verify` (10 of 10), start via the created shortcut, deliberate
-misconfiguration, `uninstall` (accounts, shortcuts and rights restored), uninstall the MSI.
+misconfiguration, `uninstall` (accounts, shortcuts and rights restored, data, profile and event source removed,
+the MSI uninstalled by the command in the background).
 
 Last run: 11/15/2026, MSI 0.2.0-dev.3: 19 PASS, 0 FAIL.
 
@@ -116,7 +117,17 @@ folder must be together in the stage folder.
 .\Invoke-AcceptanceTest.ps1  -MsiPath .\AppStart-0.2.0.msi
 .\Invoke-InstallTests.ps1    -MsiPath .\AppStart-0.2.0.msi -MsiNextPath .\AppStart-0.2.1.msi [-BootstrapperPath .\AppStart-Setup.exe]
 .\Invoke-OperationsTests.ps1 -MsiPath .\AppStart-0.2.0.msi
+.\Invoke-UninstallTests.ps1  -MsiPath .\AppStart-0.2.0.msi [-SkipNonElevated]
 ```
+
+Residue check (complete-uninstall): `Get-SystemSnapshot` in `E2E.Common.ps1` records, as text lines per category,
+the top level of Program Files, ProgramData and C:\Users, Velopack's log/temp folders and `%LocalAppData%\AppStart`
+in every profile (incl. the SYSTEM profile), all shortcuts (public and per profile, with target), the subkeys of
+`HKLM\SOFTWARE` (both views), all uninstall entries, the ProfileList, the event sources of the Application log, the
+services, local users and groups, the members of Administrators and Users, every user right with its SIDs (secedit,
+finds orphaned SIDs) and the scheduled tasks. `Compare-SystemSnapshot` lists every difference except Windows' own
+noise (`$ResidueNoise`: per-user service instances, `\Microsoft\` tasks). For manual tests:
+`Invoke-ResidueCheck.ps1 -Save <file>` before the installation, `-CompareWith <file>` after the uninstallation.
 
 ### `Invoke-AcceptanceTest.ps1` (8.3, 8.2)
 
@@ -141,8 +152,11 @@ launcher without `--app` or with an extra argument. Output `acceptance-run.txt`,
   exit code 0, program folder, service runs automatically as LocalSystem, no user interface.
 - Update with `-MsiNextPath` (higher version) over a set-up installation: hash and SDDL of
   apps.json, SDDL of ProgramData\AppStart, data folder and registry key, SIDs/password date of the accounts,
-  group members, shortcuts (target, arguments, icon, SDDL) identical before/after; service restarted
-  from the new file; exactly one product with the new version; verify 0; start as operator.
+  group members, shortcuts (target, arguments, icon, SDDL), profiles of the accounts, deny-logon rights,
+  event source, shortcut backups and setup-state.json identical before/after; earlier verification reports kept and
+  a new one written; service restarted from the new file; exactly one product with the new version; verify 0;
+  start as operator. The new MSI must have the complete-uninstall form (uninstall hook only on a real
+  uninstallation, hooks as LocalSystem); the first MSI may be a package from before (INFO line).
   For this the TestApp is approved from a copy in `C:\Program Files\AppStartTestApp` (like a
   real third-party application), because the update replaces the TestApp in the package.
 - apps.json version 1 (add-allowed-child-processes 7.2), only if the first MSI still writes version 1
@@ -163,9 +177,25 @@ Second test user `appstart-op2`: first "No permission" (exit code 4), then `add-
 Two operators 3 s apart: both TestApps run. Simultaneously: since both run via `-Credential` in
 **the same** session, the per-session lock lets one through, the other gets "Start already in
 progress" (1203). Kill the service process → SCM restarts it (7031), start works. Replace the EXE with a modified
-copy → denied (1201), OK again after `rehash --app`. `uninstall` + MSI uninstallation →
-accounts, groups, service, program folder, shortcuts, rights as before the installation.
-Output `operations-run.txt`.
+copy → denied (1201), OK again after `rehash --app`. Uninstallation with `msiexec /x` only (no
+`AppStart.Setup.exe uninstall`) while a TestApp is open → accounts, groups, service, program folder, shortcuts,
+rights as before the installation, TestApp closed, profiles, ProgramData\AppStart and event source removed, no
+residue. Output `operations-run.txt`.
+
+### `Invoke-UninstallTests.ps1` (complete-uninstall)
+
+MSI form (uninstall hook only on a real uninstallation, install and uninstall hook as LocalSystem). Install +
+`msiexec /x` without setup leaves nothing. Then four cycles of install, setup (TestApp outside the package with data
+folder, registry key and a direct shortcut, appstart-user, learning mode, report, TestApp left running as
+appstart-app) and uninstall: (A) `msiexec /x /qn` as admin, before that an operator starts
+`AppStart.Service.exe --veloapp-uninstall` by hand (nothing changes, event 1500); (B) `msiexec /x` as SYSTEM;
+(C) `msiexec /x` from a **non-elevated** process of the admin (scheduled task, RunLevel Limited) with UAC set to
+"elevate without prompting" for this case only (restored in `finally`; `-SkipNonElevated` skips it; SKIP if
+Windows refuses the silent uninstallation without changing anything); (D) `AppStart.Setup.exe uninstall` (one
+line per step, program removed in the background). After each: product, service, program folder, Start menu,
+accounts, group, profiles, ProgramData\AppStart, event source gone, TestApp closed, original shortcut and SDDL
+restored, residue check against the snapshot before the first installation. Output `uninstall-run.txt`,
+`uninstall-*.log`. Settings → Apps with the real UAC prompt: MANUAL-TESTS.md M10.
 
 Not automatable (real second session, Remote Desktop, lock screen, restart, Windows 10,
 bootstrapper with UAC, network access to the pipe): [MANUAL-TESTS.md](MANUAL-TESTS.md).
@@ -188,8 +218,14 @@ bootstrapper with UAC, network access to the pipe): [MANUAL-TESTS.md](MANUAL-TES
 | installation: Program folder | Acceptance (abuse), ServiceE2E, verify |
 | installation: bootstrapper (First installation, Start from a writable folder, Error during MSI installation, Cancel in the wizard, Update over an existing installation) | InstallTests with -BootstrapperPath; UAC and message text manual M6 |
 | installation: Software distribution as SYSTEM | InstallTests |
-| installation: Update keeps the setup | InstallTests |
-| installation: Complete uninstallation | Operations, Setup E2E |
+| installation: Update keeps the setup, Update from a package built before this change | InstallTests (previous MSI from before complete-uninstall, and two packages of this change) |
+| installation: MSI form checked | Build-Release (Set-MsiHookPolicy.ps1), InstallTests, UninstallTests |
+| installation: Uninstall via Settings | UninstallTests (C, non-elevated client without UAC prompt); real Settings app and UAC prompt manual M10 |
+| installation: Uninstall via msiexec | UninstallTests (A admin, B SYSTEM, C non-elevated), Operations (msiexec only) |
+| installation: Uninstall via the command line | UninstallTests (D), Setup E2E |
+| installation: Running application | UninstallTests (A to D), Operations |
+| installation: Restoring fails | unit tests (UninstallTests, UninstallCommandTests in AppStart.Setup.Tests) |
+| installation: Hook without administrator rights | UninstallTests (A), unit tests (InstallerHooksTests) |
 | pipe-security: Access over the network | manual M9 |
 | pipe-security: User outside the group | Operations, Test-NonAdminClient |
 | pipe-security: Spoofed pipe, Invalid request | ServiceE2E |

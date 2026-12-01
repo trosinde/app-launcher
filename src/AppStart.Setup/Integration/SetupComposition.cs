@@ -14,7 +14,8 @@ internal static class SetupComposition
         var verifier = new Engine.Verification.Verifier(
             accounts, protection, shortcuts, new Engine.Verification.SystemProbe(),
             Engine.Verification.Verifier.DefaultInstallationFolder, paths.LauncherPath, paths.ConfigPath);
-        return new SetupEngine(accounts, protection, shortcuts, verifier, new Engine.Protection.SetupStateStore(protection), paths);
+        return new SetupEngine(accounts, protection, shortcuts, verifier, new Engine.Protection.SetupStateStore(protection), paths,
+            uninstallCleanup: new Engine.Removal.UninstallCleanup());
     }
 
     /// <summary>(lnkPath, target, arguments, icon, workingDir, description)</summary>

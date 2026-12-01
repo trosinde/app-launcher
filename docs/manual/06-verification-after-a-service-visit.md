@@ -76,7 +76,7 @@ Every verification saves two files under `C:\ProgramData\AppStart\Reports`, name
 | `verify-<YYYY-MM-DD-hhmmss>.html` | Readable report "AppStart verification report", same structure as the verification view. Rows with a deviation are red; their expected state follows "Expected:". With deviations, the box "Do not close the service visit" lists all deviations and ends with "Correct and repeat the verification:" `AppStart.Setup.exe verify`. Without deviation: "Verification passed – 10 of 10 checks passed". |
 | `verify-<YYYY-MM-DD-hhmmss>.json` | The same details in machine-readable form, for evaluations; the approved applications and helper programs under the key `applications` (format: [Reference → Verification report JSON](09-reference.md#verification-report-json)) |
 
-With `verify --report "<path>"`, the HTML report is also copied to the given location. Reports are kept even after `uninstall`. For the service visit: print and sign the report, or attach the HTML file to the service report.
+With `verify --report "<path>"`, the HTML report is also copied to the given location. The uninstallation of AppStart deletes `C:\ProgramData\AppStart` including the reports; copy them elsewhere beforehand if you need them ([Uninstalling](08-update-and-uninstall.md#uninstalling)). For the service visit: print and sign the report, or attach the HTML file to the service report.
 
 Every row in the HTML report carries the ID of the check (e.g. `#pipe`); it matches the sections below. The table "Approved applications and helper programs" carries the ID `#applications`.
 

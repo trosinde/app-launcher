@@ -65,9 +65,13 @@ public sealed class SetupEngine(
     Func<string, IReadOnlyList<string>>? writeViolationsOf = null,
     TimeProvider? clock = null,
     Action<int, string>? eventWriter = null,
-    Func<SetupStepResult>? serviceCheck = null) : ISetupEngine
+    Func<SetupStepResult>? serviceCheck = null,
+    Removal.IUninstallCleanup? uninstallCleanup = null) : ISetupEngine
 {
     private readonly Func<SetupStepResult> ensureService = serviceCheck ?? EnsureServiceRunning;
+
+    // The composition root passes the real one; tests without it change nothing outside their temp folder.
+    private readonly Removal.IUninstallCleanup cleanup = uninstallCleanup ?? new Removal.NoUninstallCleanup();
 
     // Folder/file of a helper writable for operators (injectable: temp folders in tests are user-writable).
     private readonly Func<string, IReadOnlyList<string>> writeViolations = writeViolationsOf ?? ChildPrograms.WriteViolations;
@@ -802,44 +806,182 @@ public sealed class SetupEngine(
         _ => SetupEngineTexts.ModeBlocked,
     };
 
-    /// <summary>uninstall: everything setup changed goes back; reports are kept.</summary>
+    /// <summary>
+    /// Complete removal of the setup and all data (complete-uninstall design D3; "uninstall --from-installer", called
+    /// by the uninstall hook): close the applications, restore shortcuts and permissions, delete accounts with their
+    /// profiles and rights, delete C:\ProgramData\AppStart, the Start menu folder, Velopack's leftovers and the event
+    /// source. Data needed for a second attempt is deleted only when restoring succeeded (event 1501 otherwise).
+    /// </summary>
     public IReadOnlyList<SetupStepResult> Uninstall()
     {
         var results = new List<SetupStepResult>();
-        var state = stateStore.Load();
-        foreach (var app in ReadConfig().Apps)
+
+        // 1. Applications still running as appstart-app keep its profile loaded.
+        var appAccount = accounts.GetFacts(AppStartConstants.AppAccountName);
+        if (appAccount is { Exists: true, Sid: { } appSid })
         {
-            state = Unregister(app.Id, state);
+            Try(results, SetupEngineTexts.UninstallAppsClosed, () => cleanup.StopProcessesOf(appSid));
         }
 
-        // Leftovers of apps no longer in apps.json
-        foreach (var id in state.AclBackups.Select(b => b.AppId).Concat(state.ShortcutBackups.Select(b => b.AppId)).Distinct().ToList())
+        // 2. Shortcuts and permissions back to the state before AppStart.
+        SetupState state;
+        try
         {
-            state = Unregister(id, state);
+            state = stateStore.Load();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Without the state nothing can be restored: keep everything for a second attempt.
+            results.Add(new(SetupEngineTexts.UninstallShortcuts, false, ex.Message));
+            return Incomplete(results);
         }
 
-        shortcuts.Delete(state.CreatedShortcuts);
-        results.Add(new(SetupEngineTexts.UninstallShortcuts, true));
+        var restoreErrors = new List<string>();
+        var appIds = ReadConfigOrEmpty().Apps.Select(a => a.Id)
+            .Concat(state.AclBackups.Select(b => b.AppId))
+            .Concat(state.ShortcutBackups.Select(b => b.AppId))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        foreach (var id in appIds)
+        {
+            try
+            {
+                state = Unregister(id, state);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                restoreErrors.Add($"{id}: {ex.Message}");
+            }
+        }
 
-        Try(results, SetupEngineTexts.UninstallAccounts, () =>
+        if (restoreErrors.Count == 0)
+        {
+            try
+            {
+                shortcuts.Delete(state.CreatedShortcuts);
+                state = state with { CreatedShortcuts = [] };
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                restoreErrors.Add(ex.Message);
+            }
+        }
+
+        results.Add(new(SetupEngineTexts.UninstallShortcuts, restoreErrors.Count == 0, restoreErrors.Count == 0 ? null : string.Join("; ", restoreErrors)));
+
+        // 3. Accounts, group, user rights and profiles.
+        var accountsRemoved = Try(results, SetupEngineTexts.UninstallAccounts, () =>
         {
             if (state.OperatorAccountCreatedBySetup)
             {
                 accounts.RemoveOperatorAccount();
+                state = state with { OperatorAccountCreatedBySetup = false };
             }
 
             accounts.RemoveOperatorGroup();
+            state = state with { AddedGroupMembers = [] };
             accounts.RemoveAppAccount();
         });
 
-        Try(results, SetupEngineTexts.UninstallConfig, () =>
+        // 4. Data: only when nothing has to be restored any more; otherwise keep what a second attempt needs.
+        var dataDir = Path.GetDirectoryName(paths.ConfigPath)!;
+        if (restoreErrors.Count > 0 || !accountsRemoved)
         {
-            File.Delete(paths.ConfigPath);
-            File.Delete(paths.AdminPasswordChecksPath); // spec fix-admin-password-lockout "Uninstall"
-            stateStore.Save(new SetupState());
+            try
+            {
+                stateStore.Save(state);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // The previous state file stays; it still lists everything not yet restored.
+            }
+
+            results.Add(new(string.Format(SetupEngineTexts.UninstallDataKept, dataDir), false));
+            return Incomplete(results);
+        }
+
+        // The whole folder: apps.json, setup-state.json, learn.json, reports, logs, shortcut backups and
+        // admin-password-checks.json (spec fix-admin-password-lockout "Uninstall").
+        Try(results, string.Format(SetupEngineTexts.UninstallData, dataDir), () =>
+        {
+            if (Directory.Exists(dataDir))
+            {
+                Directory.Delete(dataDir, recursive: true);
+            }
         });
 
+        // 5. and 6. Start menu folder, Velopack's leftovers (best effort, no result line).
+        Try(results, SetupEngineTexts.UninstallStartMenu, cleanup.DeleteStartMenuFolder);
+        cleanup.RemoveVelopackLeftovers();
+
+        // 7. The event source last, and only when everything worked: otherwise event 1501 must stay readable.
+        if (results.Any(r => !r.Success))
+        {
+            return Incomplete(results);
+        }
+
+        Try(results, SetupEngineTexts.UninstallEventSource, cleanup.DeleteEventSource);
         return results;
+    }
+
+    /// <summary>
+    /// "uninstall" on the command line (complete-uninstall design D4): service, then <see cref="Uninstall"/>, then the
+    /// Windows Installer uninstallation of the program, which this process cannot wait for.
+    /// </summary>
+    public IReadOnlyList<SetupStepResult> UninstallCompletely()
+    {
+        var results = new List<SetupStepResult>();
+
+        // First: a running service would re-create the event source when it logs.
+        if (!Try(results, SetupEngineTexts.UninstallService, cleanup.StopAndDeleteService))
+        {
+            return results;
+        }
+
+        results.AddRange(Uninstall());
+        if (results.Any(r => !r.Success))
+        {
+            results.Add(new(SetupEngineTexts.UninstallProgramKept, false));
+            return results;
+        }
+
+        string? productCode = null;
+        Try(results, SetupEngineTexts.UninstallProgram, () =>
+        {
+            productCode = cleanup.FindInstalledProductCode();
+            if (productCode is not null)
+            {
+                cleanup.StartProductRemoval(productCode);
+            }
+        });
+
+        if (results[^1].Success && productCode is null)
+        {
+            results[^1] = new(SetupEngineTexts.UninstallProgramNotRegistered, true);
+        }
+
+        return results;
+    }
+
+    // Event 1501 (complete-uninstall D5): which steps failed and that the data was kept.
+    private List<SetupStepResult> Incomplete(List<SetupStepResult> results)
+    {
+        var failed = string.Join("; ", results.Where(r => !r.Success).Select(r => r.Detail is null ? r.Text : $"{r.Text}: {r.Detail}"));
+        writeEvent(1501, string.Format(SetupEngineTexts.UninstallIncompleteEvent, failed, Path.GetDirectoryName(paths.ConfigPath)));
+        return results;
+    }
+
+    private AppsConfig ReadConfigOrEmpty()
+    {
+        try
+        {
+            return ReadConfig();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            // An unreadable apps.json must not prevent the uninstallation; the state lists what to restore.
+            return new AppsConfig { Version = AppsConfig.CurrentVersion, Apps = [] };
+        }
     }
 
     // Restores ACLs and shortcuts of one app and deletes its launcher shortcuts.
@@ -850,7 +992,7 @@ public sealed class SetupEngine(
             protection.Restore(backup);
         }
 
-        var app = ReadConfig().Find(appId);
+        var app = ReadConfigOrEmpty().Find(appId);
         var own = app is null
             ? []
             : state.CreatedShortcuts.Where(p => string.Equals(Path.GetFileNameWithoutExtension(p), app.Name, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -886,16 +1028,18 @@ public sealed class SetupEngine(
     private static bool SamePath(string a, string b) =>
         string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    private static void Try(List<SetupStepResult> results, string text, Action action)
+    private static bool Try(List<SetupStepResult> results, string text, Action action)
     {
         try
         {
             action();
             results.Add(new(text, true));
+            return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             results.Add(new(text, false, ex.Message));
+            return false;
         }
     }
 

@@ -48,7 +48,7 @@ Overview:
 | `apply` | Setup from an answer file (silent installation) |
 | `list` | Show approvals, group and service |
 | `verify` | Verify the setup, save a verification report |
-| `uninstall` | Restore everything (before uninstalling the MSI) |
+| `uninstall` | Remove AppStart completely (setup, data and program) |
 | `startmenu` | Internal: AppStart's Start menu entries |
 
 ### `add`
@@ -317,13 +317,17 @@ AppStart.Setup.exe verify --ui
 
 ### `uninstall`
 
-Restores everything the setup changed (run before uninstalling the MSI).
+Removes AppStart completely, like Settings → Apps → Uninstall: restores shortcuts and permissions, deletes accounts, group, profiles and all data, then uninstalls the program.
 
 ```text
 AppStart.Setup.exe uninstall
 ```
 
-No options. Procedure and result: [Update and uninstall](08-update-and-uninstall.md).
+| Option | Required | Description |
+|---|---|---|
+| `--from-installer` | no | Used by the Windows Installer while it uninstalls AppStart: removes setup and data, not the program. Internal, not listed in the help; not needed by hand. |
+
+Without options: stops and deletes the service, removes setup and data, then starts `msiexec /x` for the program and ends without waiting. Exit code 1 if a step failed; the program then stays installed so that the command can be repeated. Procedure, result lines and failure case: [Update and uninstall](08-update-and-uninstall.md#uninstalling).
 
 ### `startmenu`
 
@@ -383,7 +387,7 @@ Logs: `C:\ProgramData\AppStart\Logs\install-<YYYYMMDD-hhmmss>.log` (Windows Inst
 | Task | Command |
 |---|---|
 | Install / update | `msiexec /i AppStart-<Version>.msi /qn /l*v <log file>` |
-| Uninstall | `msiexec /x AppStart-<Version>.msi /qn` (run `AppStart.Setup.exe uninstall` first) |
+| Uninstall | `msiexec /x AppStart-<Version>.msi /qn`: removes AppStart completely, including the setup and `C:\ProgramData\AppStart` |
 
 Always installs for the whole computer to `C:\Program Files\AppStart`. A new MSI over an old one acts as an update. After installation and update: service registered and started, Start menu entries created, automatic verification with report.
 

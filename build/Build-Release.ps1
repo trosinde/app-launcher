@@ -10,7 +10,8 @@
   3. vpk pack --msi --instLocation PerMachine --packTitle AppStart  ->  C:\Program Files\AppStart
   4. removes Velopack's per-user Setup.exe and Portable.zip: they install into a folder the user can
      write to (concept: "Never use the per-user setup of Velopack")
-  5. renames the MSI to AppStart-<Version>.msi, builds the bootstrapper AppStart-Setup.exe with the MSI
+  5. renames the MSI to AppStart-<Version>.msi, post-processes its hooks (Set-MsiHookPolicy.ps1,
+     complete-uninstall D1) and signs it again, builds the bootstrapper AppStart-Setup.exe with the MSI
      embedded (tasks 7.5/7.6), signs it, copies the manual as AppStart-Manual-<Version>.pdf and
      writes SHA256SUMS.txt
 
@@ -130,6 +131,22 @@ try {
     $msiName = "AppStart-$Version.msi"
     Rename-Item $msi.FullName $msiName
 
+    $signtool = $null
+    if ($CertificateThumbprint) {
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+        if (-not $signtool) { throw 'signtool.exe not found (Windows SDK).' }
+    }
+
+    # complete-uninstall D1: uninstall hook only on a real uninstallation, hooks as LocalSystem. Changing the MSI
+    # invalidates the signature vpk applied, so it is signed again; the check below covers the final file.
+    Invoke-Step 'MSI hooks (uninstall only on real uninstallation, as LocalSystem)' {
+        & (Join-Path $PSScriptRoot 'Set-MsiHookPolicy.ps1') -MsiPath (Join-Path $OutputDir $msiName)
+    }
+    if ($CertificateThumbprint) {
+        Invoke-Step 'Sign the MSI again' { & $signtool.FullName sign /sha1 $CertificateThumbprint /s My /fd sha256 /tr $TimestampUrl /td sha256 (Join-Path $OutputDir $msiName) }
+    }
+
     if ($CertificateThumbprint) {
         # vpk signs copies in its own staging folder, not $pack: check what actually ships, i.e. the MSI
         # and every EXE inside the full package (lib/app). Own EXEs must carry our certificate.
@@ -170,9 +187,6 @@ try {
         Copy-Item (Join-Path $bootOut 'AppStart-Setup.exe') (Join-Path $OutputDir 'AppStart-Setup.exe')
     }
     if ($CertificateThumbprint) {
-        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending | Select-Object -First 1
-        if (-not $signtool) { throw 'signtool.exe not found (Windows SDK).' }
         $boot = Join-Path $OutputDir 'AppStart-Setup.exe'
         Invoke-Step 'Sign AppStart-Setup.exe' { & $signtool.FullName sign /sha1 $CertificateThumbprint /s My /fd sha256 /tr $TimestampUrl /td sha256 $boot }
         $sig = Get-AuthenticodeSignature $boot

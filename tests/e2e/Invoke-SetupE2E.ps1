@@ -2,7 +2,7 @@
 <#
   End-to-end test of AppStart.Setup (section 6) through the command line on a Windows TEST machine:
   MSI install -> add TestApp (data folder + registry key) -> add-user appstart-user -> verify (8/8) ->
-  start through the created shortcut -> remove/rehash checks -> uninstall -> MSI uninstall.
+  start through the created shortcut -> remove/rehash checks -> uninstall (complete removal incl. the MSI).
   Everything is removed again. Output: <StageDir>\setup-e2e.txt
 #>
 param(
@@ -94,17 +94,19 @@ try {
     Check 'verify after misconfiguration: exit code not 0' ($r.Exit -ne 0 -and $r.Text -like '*appstart-user*') ''
     Remove-LocalGroupMember -SID 'S-1-5-32-544' -Member 'appstart-user'
 
+    # complete-uninstall: "uninstall" removes everything and starts the MSI uninstallation in the background.
     $r = Invoke-Setup @('uninstall')
-    Check 'uninstall' ($r.Exit -eq 0) ''
+    Check 'uninstall' ($r.Exit -eq 0 -and $r.Text -like '*Windows Installer is removing the program*') ''
     Check 'uninstall: accounts and group removed' (-not (Get-LocalUser appstart-app -ErrorAction SilentlyContinue) -and -not (Get-LocalUser appstart-user -ErrorAction SilentlyContinue) -and -not (Get-LocalGroup 'AppStart Users' -ErrorAction SilentlyContinue)) ''
     Check 'uninstall: direct shortcut back, setup shortcut gone' ((Test-Path $direct) -and -not (Test-Path $publicLnk)) ''
     Check 'uninstall: data folder permissions reset' ((Get-Sddl $dataDir) -replace 'AI', '' -eq ($dataSddlBefore -replace 'AI', '')) ''
     Check 'uninstall: registry key permissions reset' ((Get-Sddl $regKey) -replace 'AI', '' -eq ($regSddlBefore -replace 'AI', '')) ''
+    Check 'uninstall: C:\ProgramData\AppStart, profile of appstart-app and event source removed' (-not (Test-Path "$env:ProgramData\AppStart") -and -not (Test-Path "$env:SystemDrive\Users\appstart-app") -and -not [System.Diagnostics.EventLog]::SourceExists('AppStart')) ''
 
-    $product = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -eq 'AppStart' -and $_.PSChildName -match '^\{' } | Select-Object -First 1
-    $p = Start-Process msiexec.exe -ArgumentList "/x $($product.PSChildName) /qn" -Wait -PassThru
-    Start-Sleep -Seconds 2
-    Check 'MSI uninstalled, service and Start menu folder gone' ($p.ExitCode -eq 0 -and -not (Get-Service AppStart -ErrorAction SilentlyContinue) -and -not (Test-Path $startMenu)) ''
+    $deadline = (Get-Date).AddMinutes(5)
+    do { Start-Sleep -Seconds 2; $product = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -eq 'AppStart' -and $_.PSChildName -match '^\{' } | Select-Object -First 1 }
+    while (($product -or (Test-Path 'C:\Program Files\AppStart')) -and (Get-Date) -lt $deadline)
+    Check 'MSI uninstalled by uninstall, service, program folder and Start menu folder gone' (-not $product -and -not (Get-Service AppStart -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files\AppStart') -and -not (Test-Path $startMenu)) ''
 }
 catch {
     Check 'Test run without exception' $false $_.Exception.Message
@@ -112,8 +114,8 @@ catch {
 finally {
     Write-Host "`n================ Cleanup ================"
     Get-Process AppStart.TestApp, AppStart.Launcher -ErrorAction SilentlyContinue | Stop-Process -Force
-    if (Test-Path $setup) { Invoke-Setup @('uninstall') | Out-Null }
-    $product = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -eq 'AppStart' -and $_.PSChildName -match '^\{' } | Select-Object -First 1
+    if (Test-Path $setup) { Invoke-Setup @('uninstall') | Out-Null; Start-Sleep -Seconds 30 }
+    $product =Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -eq 'AppStart' -and $_.PSChildName -match '^\{' } | Select-Object -First 1
     if ($product) { Start-Process msiexec.exe -ArgumentList "/x $($product.PSChildName) /qn" -Wait }
     foreach ($u in 'appstart-app', 'appstart-user') { if (Get-LocalUser $u -ErrorAction SilentlyContinue) { Remove-LocalUser $u } }
     if (Get-LocalGroup 'AppStart Users' -ErrorAction SilentlyContinue) { Remove-LocalGroup 'AppStart Users' }

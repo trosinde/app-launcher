@@ -107,16 +107,33 @@ Spec: pipe-security "Access over the network".
 |---|---|
 | From a second computer in the same network with an account that is a member of AppStart Users on the test VM: `[System.IO.Pipes.NamedPipeClientStream]::new('<Test-VM>', 'AppStart').Connect(3000)` | Access denied or connection rejected (PIPE_REJECT_REMOTE_CLIENTS, NU denied) |
 
+## M10 Uninstall via Settings → Apps
+
+Spec: installation "Uninstall via Settings", "Running application" (complete-uninstall). The automated suite
+`Invoke-UninstallTests.ps1` covers msiexec as admin, as SYSTEM, from a non-elevated process (UAC without prompt) and the
+command line; this test covers the real UAC prompt and the Settings app.
+
+| Step | Expected |
+|---|---|
+| Before installing: `.\Invoke-ResidueCheck.ps1 -Save C:\AppStartUAT\before.json` (elevated) | Snapshot saved |
+| Preparation 1 to 4 above; log on as appstart-user once and start the TestApp, leave it open; switch back to the admin | TestApp runs as appstart-app |
+| As admin (not elevated): Settings → Apps → Installed apps → AppStart → Uninstall, confirm | **one** UAC prompt; if Windows offers to close AppStart ("files in use"), choose to close it automatically |
+| Wait until AppStart is gone from the list | TestApp closed; no further prompt or window |
+| Elevated: `.\Invoke-ResidueCheck.ps1 -CompareWith C:\AppStartUAT\before.json` | "No residue", exit code 0 |
+| Event Viewer, Application | no event 1500 or 1501 (the source AppStart no longer exists) |
+| As a standard user (UAC asks for admin credentials) repeat the test | same result |
+
 ## Log
 
 | Test | Date | Windows | AppStart | Result | Remarks |
 |---|---|---|---|---|---|
-| M1 | | | | | |
-| M2 | | | | | |
-| M3 | | | | | |
-| M4 | | | | | |
-| M5 | | | | | |
-| M6 | | | | | |
-| M7 | | | | | |
-| M8 | | | | | |
-| M9 | | | | | |
+| M1 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M2 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M3 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M4 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M5 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M6 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M7 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M8 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M9 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M10 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
