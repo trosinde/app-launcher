@@ -82,6 +82,8 @@ The command does not wait for the last step: Windows Installer removes the progr
 
 If the uninstallation was started without administrator rights, nothing is removed and event 1500 is written. Uninstall again as administrator.
 
+**Profile held by Windows.** Sometimes Windows itself keeps the registry of a deleted account loaded, for example after programs ran as `appstart-user` through "Run as different user". Then no program can be closed to release the profile. The uninstallation still completes and adds this note to the line for the accounts: "Note: Windows still holds the profile of appstart-user; it is deleted at the next restart (startup task "AppStart profile cleanup")." Until that restart, the folder under `C:\Users` and the scheduled task "AppStart profile cleanup \<SID>" remain; at the restart, the task deletes the profile and then itself. Nothing else is needed.
+
 After uninstalling, operators start the applications as before through the original shortcuts, with the rights of their own account.
 
 ### Versions and pre-release versions

@@ -57,3 +57,14 @@ If a step of the uninstallation fails, AppStart SHALL keep everything needed for
 #### Scenario: Hook without administrator rights
 - **WHEN** an operator starts `AppStart.Service.exe --veloapp-uninstall` by hand
 - **THEN** nothing is changed, the service keeps running and event 1500 is written
+
+### Requirement: Profile held only by Windows
+If a profile cannot be deleted only because Windows itself holds its registry (no program other than the System and Registry processes holds files in it), the uninstallation SHALL delete the account anyway, SHALL have the profile deleted at the next restart by a one-time startup task running as SYSTEM that removes itself afterwards, and SHALL report this as a note in the result line. The step SHALL count as successful.
+
+#### Scenario: Windows service keeps the registry of appstart-user loaded
+- **WHEN** a Windows service keeps keys of the registry of appstart-user open after its programs ended, so that its profile cannot be deleted
+- **THEN** the account is deleted, the result line notes that the profile is deleted at the next restart, and after the restart the profile and the startup task are gone
+
+#### Scenario: A program holds the profile
+- **WHEN** a program other than the System and Registry processes holds files in the profile
+- **THEN** the step fails as in "Profile in use" and nothing is scheduled

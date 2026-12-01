@@ -154,9 +154,9 @@ public sealed class AccountService : IAccountService
         return members is null ? [] : [.. members.Select(m => m.Qualified ?? m.Sid.Value)];
     }
 
-    public void RemoveAppAccount() => RemoveUser(AppStartConstants.AppAccountName);
+    public string? RemoveAppAccount() => RemoveUser(AppStartConstants.AppAccountName);
 
-    public void RemoveOperatorAccount() => RemoveUser(AppStartConstants.OperatorAccountName);
+    public string? RemoveOperatorAccount() => RemoveUser(AppStartConstants.OperatorAccountName);
 
     public void RemoveOperatorGroup()
     {
@@ -327,14 +327,15 @@ public sealed class AccountService : IAccountService
     }
 
     // Rights first (no orphaned SID in the policy), then the profile, then the account. If the profile cannot be
-    // deleted (hive still loaded), the account stays so that a second uninstall finds it (complete-uninstall D3).
-    private static void RemoveUser(string samName)
+    // deleted (hive still loaded), the account stays so that a second uninstall finds it (complete-uninstall D3),
+    // unless only Windows holds it (task 4.8): then the profile goes at the next restart and a note is returned.
+    private static string? RemoveUser(string samName)
     {
         using var context = MachineContext();
         using var user = UserPrincipal.FindByIdentity(context, IdentityType.SamAccountName, samName);
         if (user is null)
         {
-            return;
+            return null;
         }
 
         var sid = user.Sid;
@@ -349,11 +350,20 @@ public sealed class AccountService : IAccountService
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
-            // complete-uninstall 4.7: name what holds the profile, so the technician can close it.
-            throw new InvalidOperationException($"{ex.Message} {ProfileLocks.Describe(sid)}", ex);
+            var locks = ProfileLocks.Inspect(sid);
+            if (!ProfileLocks.HeldOnlyByWindows(locks))
+            {
+                // complete-uninstall 4.7: name what holds the profile, so the technician can close it.
+                throw new InvalidOperationException($"{ex.Message} {ProfileLocks.Format(locks)}", ex);
+            }
+
+            ProfileCleanupAtRestart.Schedule(sid);
+            user.Delete();
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, SetupEngineTexts.UninstallProfileAtRestart, samName);
         }
 
         user.Delete();
+        return null;
     }
 
     // complete-uninstall D3 (revised 4.5): the profile service unloads a hive only some seconds after a logoff.

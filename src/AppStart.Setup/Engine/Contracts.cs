@@ -70,10 +70,14 @@ public interface IAccountService
     /// <summary>Members of "AppStart Users" as "DOMAIN\User".</summary>
     IReadOnlyList<string> GetOperators();
 
-    /// <summary>Removes appstart-app incl. its deny rights and its profile.</summary>
-    void RemoveAppAccount();
+    /// <summary>
+    /// Removes appstart-app incl. its deny rights and its profile. Returns a note when only Windows holds the profile
+    /// and it is deleted at the next restart (complete-uninstall "Profile held only by Windows"), otherwise null.
+    /// </summary>
+    string? RemoveAppAccount();
 
-    void RemoveOperatorAccount();
+    /// <summary>Same as <see cref="RemoveAppAccount"/> for appstart-user.</summary>
+    string? RemoveOperatorAccount();
 
     void RemoveOperatorGroup();
 

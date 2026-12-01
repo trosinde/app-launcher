@@ -56,7 +56,7 @@ internal sealed class FakeAccounts : IAccountService
     public IReadOnlyList<string> GetOperators() => Members;
     public bool FailRemoveAppAccount { get; set; }
 
-    public void RemoveAppAccount()
+    public string? RemoveAppAccount()
     {
         if (FailRemoveAppAccount)
         {
@@ -64,8 +64,12 @@ internal sealed class FakeAccounts : IAccountService
         }
 
         AppAccountRemoved = true;
+        return null;
     }
-    public void RemoveOperatorAccount() => OperatorRemoved = true;
+
+    /// <summary>Note returned by RemoveOperatorAccount (profile held only by Windows, deleted at restart).</summary>
+    public string? OperatorRemovalNote { get; set; }
+    public string? RemoveOperatorAccount() { OperatorRemoved = true; return OperatorRemovalNote; }
     public void RemoveOperatorGroup() => GroupRemoved = true;
     public AccountFacts GetFacts(string accountName) => new(AppAccountEnsured, EngineFakes.AppSid, true, []);
     public List<AdminPasswordFinding> AdminsWithoutPassword { get; } = [];
