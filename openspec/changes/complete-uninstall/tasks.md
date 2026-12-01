@@ -14,6 +14,7 @@
 - [x] 4.1 IUninstallCleanup (close appstart-app processes, Start menu, event source, Velopack leftovers, service, product code, msiexec /x) with the real implementation; product code selection as pure function with unit tests
 - [x] 4.2 SetupEngine.Uninstall in the order of design D3 (data only after successful restore, event 1501, source kept on failure); SetupEngine.UninstallCompletely (D4); unit tests
 - [x] 4.3 AccountService.RemoveUser: retry DeleteProfile, keep the account on failure
+- [x] 4.5 (release run v0.6.0: profile of appstart-user in use, error 32; fixed 01.12.2026, 843 tests green, read-only test of the session enumeration on the dev VM) Uninstall step 1 also ends the processes and signs out the sessions of appstart-user if setup created it; profile deletion retried for up to 30 s; result line, unit tests, manual
 - [x] 4.4 Command line: `uninstall` (complete removal), hidden option `--from-installer`; texts in CliTexts/SetupEngineTexts; tests
 
 ## 5. Tests on the test VM

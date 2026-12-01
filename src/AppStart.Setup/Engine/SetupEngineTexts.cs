@@ -67,6 +67,7 @@ public static class SetupEngineTexts
     // Complete uninstallation (complete-uninstall design D3/D4)
     public const string UninstallService = "Service AppStart stopped and deleted";
     public const string UninstallAppsClosed = "Applications running as appstart-app closed";
+    public const string UninstallOperatorClosed = "Sessions and programs of appstart-user ended";
     public const string UninstallShortcuts = "Shortcuts restored, data folders and registry keys reset";
     public const string UninstallAccounts = "Accounts, group, their user rights and profiles removed";
     public const string UninstallData = "{0} removed (configuration, verification reports, logs, shortcut backups)";

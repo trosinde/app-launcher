@@ -823,6 +823,28 @@ public sealed class SetupEngine(
             Try(results, SetupEngineTexts.UninstallAppsClosed, () => cleanup.StopProcessesOf(appSid));
         }
 
+        // complete-uninstall 4.5: appstart-user is deleted too if setup created it; a session or a running program
+        // keeps its profile loaded. Accounts setup did not create stay untouched. Without a readable state, step 2
+        // stops anyway.
+        var operatorCreated = false;
+        try
+        {
+            operatorCreated = stateStore.Load().OperatorAccountCreatedBySetup;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+        }
+
+        var operatorAccount = operatorCreated ? accounts.GetFacts(AppStartConstants.OperatorAccountName) : null;
+        if (operatorAccount is { Exists: true, Sid: { } operatorSid })
+        {
+            Try(results, SetupEngineTexts.UninstallOperatorClosed, () =>
+            {
+                cleanup.SignOutSessionsOf(operatorSid);
+                cleanup.StopProcessesOf(operatorSid);
+            });
+        }
+
         // 2. Shortcuts and permissions back to the state before AppStart.
         SetupState state;
         try

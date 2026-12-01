@@ -33,11 +33,15 @@ Uninstalling AppStart SHALL need exactly one action: "Settings → Apps → Inst
 - **THEN** the command prints one result line per step, starts the uninstallation of the program and AppStart is removed completely
 
 ### Requirement: What the uninstallation removes
-The uninstallation SHALL restore original shortcuts and the permissions of data folders and registry keys, close applications running as appstart-app, delete appstart-app, appstart-user (if setup created it), the group AppStart Users, their user rights entries and profiles, and remove C:\ProgramData\AppStart, the event source, the Start menu folder, the service, C:\Program Files\AppStart, the uninstall entries and the Velopack logs.
+The uninstallation SHALL restore original shortcuts and the permissions of data folders and registry keys, end the programs and sessions of the accounts it deletes, delete appstart-app, appstart-user (if setup created it), the group AppStart Users, their user rights entries and profiles, and remove C:\ProgramData\AppStart, the event source, the Start menu folder, the service, C:\Program Files\AppStart, the uninstall entries and the Velopack logs.
 
 #### Scenario: Running application
 - **WHEN** an operator still has an approved application open during the uninstallation
 - **THEN** the application is closed and the profile of appstart-app is deleted
+
+#### Scenario: Operator account still in use
+- **WHEN** setup created appstart-user and appstart-user is signed in or still has programs running during the uninstallation
+- **THEN** its programs are ended, its sessions are signed out, and its profile and account are deleted
 
 ### Requirement: Failed uninstallation keeps what a second attempt needs
 If a step of the uninstallation fails, AppStart SHALL keep everything needed for a second attempt and report the failure. An uninstall hook started without administrator rights SHALL change nothing.

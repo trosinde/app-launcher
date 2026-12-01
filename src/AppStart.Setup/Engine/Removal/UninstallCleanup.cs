@@ -51,6 +51,84 @@ public sealed partial class UninstallCleanup : IUninstallCleanup
         return stopped;
     }
 
+    public unsafe int SignOutSessionsOf(SecurityIdentifier account)
+    {
+        Windows.Win32.System.RemoteDesktop.WTS_SESSION_INFOW* sessions;
+        uint count;
+        if (!PInvoke.WTSEnumerateSessions(HANDLE.WTS_CURRENT_SERVER_HANDLE, 0, 1, &sessions, &count))
+        {
+            throw new System.ComponentModel.Win32Exception();
+        }
+
+        var ids = new List<uint>();
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var id = sessions[i].SessionId;
+                if (Equals(SessionUser(id), account))
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+        finally
+        {
+            PInvoke.WTSFreeMemory(sessions);
+        }
+
+        foreach (var id in ids)
+        {
+            // bWait: returns after the session has been signed out (its processes ended).
+            if (!PInvoke.WTSLogoffSession(HANDLE.WTS_CURRENT_SERVER_HANDLE, id, true))
+            {
+                throw new System.ComponentModel.Win32Exception();
+            }
+        }
+
+        return ids.Count;
+    }
+
+    // DOMAIN\user of a session, resolved to a SID; null for sessions without a user (services, listener).
+    private static SecurityIdentifier? SessionUser(uint sessionId)
+    {
+        var user = SessionString(sessionId, Windows.Win32.System.RemoteDesktop.WTS_INFO_CLASS.WTSUserName);
+        if (string.IsNullOrEmpty(user))
+        {
+            return null;
+        }
+
+        var domain = SessionString(sessionId, Windows.Win32.System.RemoteDesktop.WTS_INFO_CLASS.WTSDomainName);
+        try
+        {
+            var name = string.IsNullOrEmpty(domain) ? user : $"{domain}\\{user}";
+            return (SecurityIdentifier)new NTAccount(name).Translate(typeof(SecurityIdentifier));
+        }
+        catch (Exception ex) when (ex is IdentityNotMappedException or SystemException)
+        {
+            return null;
+        }
+    }
+
+    private static unsafe string? SessionString(uint sessionId, Windows.Win32.System.RemoteDesktop.WTS_INFO_CLASS infoClass)
+    {
+        PWSTR buffer;
+        uint bytes;
+        if (!PInvoke.WTSQuerySessionInformation(HANDLE.WTS_CURRENT_SERVER_HANDLE, sessionId, infoClass, &buffer, &bytes))
+        {
+            return null;
+        }
+
+        try
+        {
+            return buffer.ToString();
+        }
+        finally
+        {
+            PInvoke.WTSFreeMemory(buffer.Value);
+        }
+    }
+
     public void StopAndDeleteService()
     {
         if (Sc($"query {AppStartConstants.ServiceName}", out _) != 0)

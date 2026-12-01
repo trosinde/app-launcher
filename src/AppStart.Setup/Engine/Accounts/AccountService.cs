@@ -347,7 +347,8 @@ public sealed class AccountService : IAccountService
         user.Delete();
     }
 
-    internal const int ProfileDeleteAttempts = 10;
+    // complete-uninstall D3 (revised 4.5): the profile service unloads a hive only some seconds after a logoff.
+    internal const int ProfileDeleteAttempts = 30;
 
     /// <summary>
     /// Runs <paramref name="action"/> up to <paramref name="attempts"/> times, one second apart, as long as it fails with

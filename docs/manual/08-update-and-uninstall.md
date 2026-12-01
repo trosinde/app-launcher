@@ -47,7 +47,7 @@ What the uninstallation does, in this order:
 
 | What | State afterwards |
 |---|---|
-| Applications | Applications still running as `appstart-app` are closed. Tell operators beforehand. |
+| Applications | Applications still running as `appstart-app` are closed. If the setup created `appstart-user`, its sessions are signed out and its programs ended, because the account is deleted. Tell operators beforehand. |
 | Shortcuts | AppStart shortcuts deleted; original shortcuts that pointed directly to the EXE restored at their old location |
 | Data folders and registry keys | Permissions as before the approval (owner and access control list of the folder or key; entries below inherit again) |
 | Accounts and group | `appstart-app` and `AppStart Users` deleted with their user rights entries and profiles (folder under `C:\Users` and profile entry). `appstart-user` only if the setup created it. Added domain users stay untouched (only their group membership goes away with the group). |
@@ -57,11 +57,12 @@ What the uninstallation does, in this order:
 
 An update of AppStart (a newer MSI over an installed one) does none of this: the setup stays as it is.
 
-**Output of `AppStart.Setup.exe uninstall`**, one line per step:
+**Output of `AppStart.Setup.exe uninstall`**, one line per step (the line for `appstart-user` only if the setup created the account):
 
 ```text
 ✓ Service AppStart stopped and deleted
 ✓ Applications running as appstart-app closed
+✓ Sessions and programs of appstart-user ended
 ✓ Shortcuts restored, data folders and registry keys reset
 ✓ Accounts, group, their user rights and profiles removed
 ✓ C:\ProgramData\AppStart removed (configuration, verification reports, logs, shortcut backups)
