@@ -50,16 +50,16 @@ internal sealed class LoggingAccounts(List<string> log, FakeAccounts inner) : IA
     public bool RemoveOperator(string account) => inner.RemoveOperator(account);
     public IReadOnlyList<string> GetOperators() => inner.GetOperators();
 
-    public void RemoveAppAccount()
+    public string? RemoveAppAccount()
     {
         log.Add("remove appstart-app");
-        inner.RemoveAppAccount();
+        return inner.RemoveAppAccount();
     }
 
-    public void RemoveOperatorAccount()
+    public string? RemoveOperatorAccount()
     {
         log.Add("remove appstart-user");
-        inner.RemoveOperatorAccount();
+        return inner.RemoveOperatorAccount();
     }
 
     public void RemoveOperatorGroup()
@@ -170,6 +170,23 @@ public sealed class UninstallTests : IDisposable
 
         Assert.False(_accounts.OperatorRemoved);
         Assert.True(_accounts.AppAccountRemoved);
+    }
+
+    // spec: complete-uninstall/installation "Profile held only by Windows"
+    [Fact]
+    public void Profile_held_by_windows_is_a_note_and_the_uninstallation_completes()
+    {
+        SetUp();
+        _accounts.OperatorRemovalNote = "Note: Windows still holds the profile of appstart-user; it is deleted at the next restart.";
+
+        var results = _engine.Uninstall();
+
+        var accounts = Assert.Single(results, r => r.Text == "Accounts, group, their user rights and profiles removed");
+        Assert.True(accounts.Success);
+        Assert.Equal(_accounts.OperatorRemovalNote, accounts.Detail);
+        Assert.All(results, r => Assert.True(r.Success, r.Text + r.Detail));
+        Assert.False(Directory.Exists(DataDir));
+        Assert.Contains("event source", _log);
     }
 
     // spec: complete-uninstall/installation "Operator account still in use" (only for an account setup created)

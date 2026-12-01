@@ -892,18 +892,26 @@ public sealed class SetupEngine(
         results.Add(new(SetupEngineTexts.UninstallShortcuts, restoreErrors.Count == 0, restoreErrors.Count == 0 ? null : string.Join("; ", restoreErrors)));
 
         // 3. Accounts, group, user rights and profiles.
+        var notes = new List<string>();
         var accountsRemoved = Try(results, SetupEngineTexts.UninstallAccounts, () =>
         {
             if (state.OperatorAccountCreatedBySetup)
             {
-                accounts.RemoveOperatorAccount();
+                notes.Add(accounts.RemoveOperatorAccount() ?? string.Empty);
                 state = state with { OperatorAccountCreatedBySetup = false };
             }
 
             accounts.RemoveOperatorGroup();
             state = state with { AddedGroupMembers = [] };
-            accounts.RemoveAppAccount();
+            notes.Add(accounts.RemoveAppAccount() ?? string.Empty);
         });
+
+        // complete-uninstall "Profile held only by Windows": successful, with the note that the profile goes at the next restart.
+        notes.RemoveAll(string.IsNullOrEmpty);
+        if (accountsRemoved && notes.Count > 0)
+        {
+            results[^1] = results[^1] with { Detail = string.Join(" ", notes) };
+        }
 
         // 4. Data: only when nothing has to be restored any more; otherwise keep what a second attempt needs.
         var dataDir = Path.GetDirectoryName(paths.ConfigPath)!;

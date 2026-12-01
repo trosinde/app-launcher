@@ -32,9 +32,9 @@ internal sealed class FakeAccounts : IAccountService
 
     public bool RemoveOperator(string account) => throw new NotSupportedException();
 
-    public void RemoveAppAccount() => throw new NotSupportedException();
+    public string? RemoveAppAccount() => throw new NotSupportedException();
 
-    public void RemoveOperatorAccount() => throw new NotSupportedException();
+    public string? RemoveOperatorAccount() => throw new NotSupportedException();
 
     public List<AdminPasswordFinding> AdminsWithoutPassword { get; } = [];
 
