@@ -22,5 +22,5 @@
 - [x] 5.3 (not run here: no installs on the development machine) Operations (uninstall with msiexec only + residue check), SetupE2E (CLI uninstall), InstallTests (MSI form, update keeps profile/reports/event source, verification report after update), README coverage table, MANUAL-TESTS M10 (Settings → Apps with UAC)
 - [ ] 5.4 Run on the test VM: suites Uninstall, Install (previous MSI built with 1.2.161 without post-processing, and two packages of this change), Operations, Setup; M10 by hand
 
-## 6. Documentation (follow-up docs change)
-- [ ] 6.1 Manual chapter 08 "Uninstalling": one step, what is removed, failure case, event 1500/1501 in chapter 07, `uninstall` and `--from-installer` in chapter 09; completeness test green
+## 6. Documentation
+- [x] 6.1 (01.12.2026: chapter 08 rewritten, 07 result lines and events 1500/1501, 09 `uninstall` with `--from-installer`, 06 reports deleted on uninstall; completeness tests 9 of 9 green) Manual chapter 08 "Uninstalling": one step, what is removed, failure case, event 1500/1501 in chapter 07, `uninstall` and `--from-installer` in chapter 09; completeness test green

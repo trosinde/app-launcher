@@ -12,13 +12,13 @@ Two technical facts make the one-step uninstall impossible today (add-appstart-s
 - `AppStart.Setup.exe uninstall` becomes the complete removal (also uninstalls the program), consistent with Settings → Apps. Hidden option `--from-installer` for the uninstall hook.
 - If restoring fails, nothing that a second attempt needs is deleted (`setup-state.json`, shortcut backups); event 1501 names the cause. An uninstall hook without admin rights changes nothing and writes event 1500.
 - The service runs Velopack's startup code only for hook invocations (no Velopack log in the SYSTEM profile during normal operation).
+- Manual: chapter 08 describes the one-step uninstallation and the failure case, chapter 07 the result lines and events 1500/1501, chapter 09 `uninstall` and `--from-installer` (task 6.1; the completeness tests require it).
 - E2E: residue check (system snapshot before installation vs. after uninstallation), new suite `Uninstall` (msiexec /x as admin, as SYSTEM, non-elevated client, CLI, operator runs the hook by hand), MSI table checks, updated install/operations/setup suites.
 
 ## Out of scope
-- User manual (separate docs change after this one; chapter 08 and the reference must describe the one-step uninstall, see tasks 6.x).
 - Velopack 1.3.x: no stable release yet (only 1.3.39-g8d2844f, prerelease). Switch when a stable 1.3 exists; the build check then passes without patching.
 
 ## Impact
-- Affected: AppStart.Service (hooks), AppStart.Setup (engine uninstall, command line, accounts), build/Build-Release.ps1 (+ build/Set-MsiHookPolicy.ps1), tests/e2e, manual (follow-up).
-- Specs: installation (MODIFIED "Installer hooks without user interface", ADDED "Complete uninstallation in one step").
+- Affected: AppStart.Service (hooks), AppStart.Setup (engine uninstall, command line, accounts), build/Build-Release.ps1 (+ build/Set-MsiHookPolicy.ps1), tests/e2e, manual chapters 06, 07, 08 and 09.
+- Specs: installation (MODIFIED "Installer hooks without user interface", ADDED "Complete uninstallation in one step", "What the uninstallation removes", "Failed uninstallation keeps what a second attempt needs").
 - Order: archive after add-appstart-service (the modified requirement comes from there).

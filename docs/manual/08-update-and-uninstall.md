@@ -35,45 +35,51 @@ See [Managing applications](04-managing-applications.md): with check type "SHA-2
 
 ## Uninstalling
 
-Uninstalling has two steps, in **this order**. The second step on its own removes only the service and the program files, not the setup.
+One action removes AppStart completely, including the setup. Choose one of these ways; all lead to the same result:
 
-**1. Restore the setup** (command prompt "Run as administrator"):
+- "Settings" → "Apps" → "Installed apps" → "AppStart" → "Uninstall" and confirm the UAC prompt.
+- Silently, e.g. through software distribution (as administrator or as SYSTEM): `msiexec /x AppStart-<Version>.msi /qn`
+- Command prompt "Run as administrator": `"C:\Program Files\AppStart\current\AppStart.Setup.exe" uninstall`
 
-```text
-"C:\Program Files\AppStart\current\AppStart.Setup.exe" uninstall
-```
+> **Note:** Back up the verification reports in `C:\ProgramData\AppStart\Reports` first if you need them. The uninstallation deletes them together with all other data.
 
-The setup restores what it changed:
+What the uninstallation does, in this order:
 
 | What | State afterwards |
 |---|---|
+| Applications | Applications still running as `appstart-app` are closed. Tell operators beforehand. |
 | Shortcuts | AppStart shortcuts deleted; original shortcuts that pointed directly to the EXE restored at their old location |
 | Data folders and registry keys | Permissions as before the approval (owner and access control list of the folder or key; entries below inherit again) |
-| Accounts and group | `appstart-app` and `AppStart Users` deleted. `appstart-user` only if the setup created it. Added domain users stay untouched (only their group membership goes away with the group). |
-| `apps.json` | deleted |
-| Verification reports | kept under `C:\ProgramData\AppStart\Reports` |
+| Accounts and group | `appstart-app` and `AppStart Users` deleted with their user rights entries and profiles (folder under `C:\Users` and profile entry). `appstart-user` only if the setup created it. Added domain users stay untouched (only their group membership goes away with the group). |
+| `C:\ProgramData\AppStart` | deleted entirely: configuration, verification reports, logs, shortcut backups |
+| Start menu, Event Log | Start menu folder "AppStart" and the event source "AppStart" removed |
+| Program | Service stopped and deleted, `C:\Program Files\AppStart` and the entry under "Installed apps" removed, also the log files of the installer framework |
 
-Expected output:
+An update of AppStart (a newer MSI over an installed one) does none of this: the setup stays as it is.
+
+**Output of `AppStart.Setup.exe uninstall`**, one line per step:
 
 ```text
+✓ Service AppStart stopped and deleted
+✓ Applications running as appstart-app closed
 ✓ Shortcuts restored, data folders and registry keys reset
-✓ Accounts and group removed
-✓ Configuration removed (verification reports are kept)
+✓ Accounts, group, their user rights and profiles removed
+✓ C:\ProgramData\AppStart removed (configuration, verification reports, logs, shortcut backups)
+✓ Start menu folder AppStart removed
+✓ Event source AppStart removed
+✓ Windows Installer is removing the program (C:\Program Files\AppStart) in the background
 ```
 
-The profile `C:\Users\appstart-app` remains after the account is deleted. It contains user settings of the applications; delete it if needed via "System Properties" → "User Profiles".
+The command does not wait for the last step: Windows Installer removes the program folder in which `AppStart.Setup.exe` itself lies. If AppStart is not registered as an installed program, the last line reads "AppStart is not registered as an installed program; nothing else to uninstall".
 
-**2. Uninstall the MSI:** "Settings" → "Apps" → "Installed apps" → "AppStart" → "Uninstall", or silently:
+**If a step fails** (for example a permission cannot be restored, or the profile of `appstart-app` is still in use), AppStart keeps what a second attempt needs:
 
-```text
-msiexec /x AppStart-<Version>.msi /qn
-```
+- The line for the data reads "C:\ProgramData\AppStart kept: the setup could not be restored completely. Fix the cause and run the uninstallation again." The folder keeps `setup-state.json` and the shortcut backups.
+- The event source stays, and event 1501 in the Event Log names the failed steps: "AppStart could not be removed completely: …".
+- With `AppStart.Setup.exe uninstall`, the program stays installed ("Program not uninstalled, so that the uninstallation can be repeated") and the command ends with exit code 1. Fix the cause and run `uninstall` again.
+- With "Settings" → "Apps" or `msiexec /x`, Windows removes the program anyway. Then install AppStart again and uninstall it again; the second run finds the kept data.
 
-This stops and deletes the service and removes the Start menu folder "AppStart" and the program folder `C:\Program Files\AppStart`.
-
-**What remains** is `C:\ProgramData\AppStart` with the verification reports (`Reports`), the installer logs (`Logs`) and the folder `ShortcutBackup`. Once the reports are filed, an administrator can delete the folder. The source "AppStart" in the Event Log remains so that older entries stay readable.
-
-> **Note:** If the MSI was uninstalled first, `AppStart.Setup.exe` is no longer present. Then install AppStart again, run `uninstall` and uninstall the MSI again.
+If the uninstallation was started without administrator rights, nothing is removed and event 1500 is written. Uninstall again as administrator.
 
 After uninstalling, operators start the applications as before through the original shortcuts, with the rights of their own account.
 

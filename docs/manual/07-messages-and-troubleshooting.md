@@ -166,6 +166,8 @@ Every start request is logged with time, user, session, AppId and result. Denied
 | 1302 | Error or Warning | Error at the pipe: "Pipe instance cannot be created, retrying in 5 s: …" or "Pipe connection aborted: …" | Single occurrence: harmless, the service keeps running. Frequent: report the reason to service support. |
 | 1400 | Information | Learning mode started for an AppId, with expiry time | None. Do not leave the PC unattended during learning mode. |
 | 1401 | Information | Learning mode ended (by hand or expired). Text: "Learning mode expired (…), the configured mode applies again." | None |
+| 1500 | Warning | The uninstallation ran without administrator rights, nothing was removed. Text: "The uninstall hook of AppStart ran without administrator rights. Nothing was removed. Uninstall AppStart as an administrator (Settings → Apps or msiexec /x)." Also written when an operator starts the uninstall hook of the service by hand. | Uninstall as administrator. If nobody uninstalled: check who started `AppStart.Service.exe --veloapp-uninstall`. |
+| 1501 | Error | The uninstallation was incomplete. Text: "AppStart could not be removed completely: \<failed steps>. C:\ProgramData\AppStart was kept with the data needed for a second attempt. Fix the cause and uninstall again; if the program is already gone, install AppStart again and uninstall it." | Fix the named cause (e.g. close the application, check the permission), then uninstall again, see [Uninstalling](08-update-and-uninstall.md#uninstalling). |
 
 The service restarts automatically after a crash (after 5 s, 5 s and 30 s).
 
@@ -189,9 +191,16 @@ The wizard (step 3) and the command line show one line per step with ✓ or ✗.
 | "Shortcuts could not be created" | Most common reason: "The shortcut "…" already exists and does not belong to this application. It is not overwritten. Please check the file and back it up or remove it by hand." | Check and remove the foreign shortcut or choose another name (`--name`), repeat |
 | "Service AppStart is running, starts automatically" | Service running and pipe ready | – |
 | "Service AppStart is not running" | Service missing or does not start. Additional text "The pipe of the service is not reachable. Check the Event Log (source AppStart)." if the service is running but the pipe is still missing after a restart of the service | Check the Event Log (1300, 1301). If the service is missing: reinstall the MSI. |
-| "Shortcuts restored, data folders and registry keys reset" | `uninstall`: original shortcuts and permissions restored | – |
-| "Accounts and group removed" | `uninstall`: `appstart-app`, the group and (if created by the setup) `appstart-user` deleted | With ✗: delete the accounts by hand in "Computer Management" |
-| "Configuration removed (verification reports are kept)" | `uninstall`: `apps.json` deleted | With ✗: delete the file as administrator |
+| "Service AppStart stopped and deleted" | `uninstall`: the service is gone, so it cannot write to the Event Log any more | With ✗: stop the service in "Services" and repeat |
+| "Applications running as appstart-app closed" | `uninstall`: open applications of the operators were ended | With ✗: close the applications by hand and repeat |
+| "Shortcuts restored, data folders and registry keys reset" | `uninstall`: original shortcuts and permissions restored | Read the reason (see below), fix it, repeat |
+| "Accounts, group, their user rights and profiles removed" | `uninstall`: `appstart-app`, the group and (if created by the setup) `appstart-user` deleted, with user rights entries and profiles | With ✗: usually the profile of `appstart-app` is still in use. Close all applications, sign out operators, repeat |
+| "C:\ProgramData\AppStart removed (configuration, verification reports, logs, shortcut backups)" | `uninstall`: all data deleted | – |
+| "C:\ProgramData\AppStart kept: the setup could not be restored completely. Fix the cause and run the uninstallation again." | A step before failed; the data for a second attempt stays. Event 1501. | Fix the cause of the failed line, repeat `uninstall` |
+| "Start menu folder AppStart removed", "Event source AppStart removed" | `uninstall`: last traces removed. The event source stays if a step failed, so that event 1501 remains readable. | – |
+| "Windows Installer is removing the program (C:\Program Files\AppStart) in the background" | `uninstall`: everything succeeded, the program is uninstalled now | – |
+| "AppStart is not registered as an installed program; nothing else to uninstall" | `uninstall`: the program was already removed or not installed through the MSI | – |
+| "Program not uninstalled, so that the uninstallation can be repeated" | `uninstall`: a step failed, exit code 1 | Fix the cause, repeat `uninstall` |
 
 Further reasons when restoring: "The backup "…" of the shortcut "…" is missing. It cannot be restored." (recreate the original by hand) and "A file already exists at the original location "…". The backed-up shortcut is not written over it and stays in "…". Please check by hand." (copy the backup from `C:\ProgramData\AppStart\ShortcutBackup` back by hand).
 
