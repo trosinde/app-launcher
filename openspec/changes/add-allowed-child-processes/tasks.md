@@ -1,6 +1,6 @@
 ## 1. Spike
 - [x] 1.1 (auf dem Entwicklungsrechner ohne Dienstkontext, siehe spike-results.md; Gegenprobe im Dienstkontext in 7.1) Auf der Test-VM: Job mit Completion Port, TestApp startet Konsolen-Programm und PDF-Anzeige. Prüfen, ob conhost.exe und WerFault.exe als NEW_PROCESS erscheinen, wie lang ein nicht erlaubter Prozess läuft (Zeit bis TerminateProcess messen) und ob KILL_ON_JOB_CLOSE beim Dienst-Stopp greift. Ergebnis in spike-results.md, Entscheidung zu conhost/WerFault in design.md nachtragen
-- [ ] 1.2 Je Ziel-Applikation aus Task 1.4 von add-appstart-service: Lernmodus-Ablauf von Hand durchspielen, benötigte Hilfsprogramme notieren
+- [x] 1.2 (01.12.2026 vom Maintainer auf einem Zielsystem durchgespielt; Hilfsprogramme je Applikation nicht im Repository) Je Ziel-Applikation aus Task 1.4 von add-appstart-service: Lernmodus-Ablauf von Hand durchspielen, benötigte Hilfsprogramme notieren
 
 ## 2. Core
 - [x] 2.1 AppsConfig Version 2: ChildProcessMode (blocked, allowlist, all), AllowedChild (exe, check, signerThumbprint, sha256, allowShell); Validierung gemäss design.md D1; Version 1 lesen und abbilden; Unit-Tests

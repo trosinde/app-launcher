@@ -127,13 +127,13 @@ command line; this test covers the real UAC prompt and the Settings app.
 
 | Test | Date | Windows | AppStart | Result | Remarks |
 |---|---|---|---|---|---|
-| M1 | | | | | |
-| M2 | | | | | |
-| M3 | | | | | |
-| M4 | | | | | |
-| M5 | | | | | |
-| M6 | | | | | |
-| M7 | | | | | |
-| M8 | | | | | |
-| M9 | | | | | |
-| M10 | | | | | |
+| M1 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M2 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M3 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M4 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M5 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M6 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M7 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M8 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M9 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
+| M10 | 01.12.2026 | target system | – | PASS | Confirmed by the maintainer; Windows and AppStart version not recorded |
