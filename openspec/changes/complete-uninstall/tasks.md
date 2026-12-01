@@ -15,6 +15,8 @@
 - [x] 4.2 SetupEngine.Uninstall in the order of design D3 (data only after successful restore, event 1501, source kept on failure); SetupEngine.UninstallCompletely (D4); unit tests
 - [x] 4.3 AccountService.RemoveUser: retry DeleteProfile, keep the account on failure
 - [x] 4.5 (release run v0.6.0: profile of appstart-user in use, error 32; fixed 01.12.2026, 843 tests green, read-only test of the session enumeration on the dev VM) Uninstall step 1 also ends the processes and signs out the sessions of appstart-user if setup created it; profile deletion retried for up to 30 s; result line, unit tests, manual
+- [x] 4.6 (release run v0.6.1: `C:\Program Files\AppStart` stayed with empty `current` and `packages`. Checked on the test VM 01.12.2026: with the program folder as working directory both stay for 90 s and more; with System32 the folder is gone after 5 s; Velopack removes `packages` itself when nothing blocks the folder) msiexec /x with working directory System32
+- [ ] 4.7 (test VM 01.12.2026: profile of appstart-user in use, error 32, although no process of appstart-user ran) Profile in use: the error names the programs holding files in the profile (Restart Manager) and whether the account's registry is loaded; unit test of the message; then find and fix the cause
 - [x] 4.4 Command line: `uninstall` (complete removal), hidden option `--from-installer`; texts in CliTexts/SetupEngineTexts; tests
 
 ## 5. Tests on the test VM

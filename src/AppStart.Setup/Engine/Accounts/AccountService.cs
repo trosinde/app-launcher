@@ -343,7 +343,16 @@ public sealed class AccountService : IAccountService
             policy.RemoveAllRights(sid);
         }
 
-        RetryWhileInUse(() => LocalAccountsNative.DeleteProfile(sid), ProfileDeleteAttempts, Thread.Sleep);
+        try
+        {
+            RetryWhileInUse(() => LocalAccountsNative.DeleteProfile(sid), ProfileDeleteAttempts, Thread.Sleep);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            // complete-uninstall 4.7: name what holds the profile, so the technician can close it.
+            throw new InvalidOperationException($"{ex.Message} {ProfileLocks.Describe(sid)}", ex);
+        }
+
         user.Delete();
     }
 

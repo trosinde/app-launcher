@@ -50,6 +50,10 @@ If a step of the uninstallation fails, AppStart SHALL keep everything needed for
 - **WHEN** a permission or a shortcut cannot be restored or an account cannot be deleted
 - **THEN** setup-state.json and the shortcut backups in C:\ProgramData\AppStart are kept, event 1501 names the failed steps, the event source stays, `AppStart.Setup.exe uninstall` ends with exit code 1 and does not uninstall the program
 
+#### Scenario: Profile in use
+- **WHEN** the profile of an account cannot be deleted because files in it are in use
+- **THEN** the result line and event 1501 name the programs that hold files in the profile (name and process ID) and whether the registry of the account is still loaded
+
 #### Scenario: Hook without administrator rights
 - **WHEN** an operator starts `AppStart.Service.exe --veloapp-uninstall` by hand
 - **THEN** nothing is changed, the service keeps running and event 1500 is written

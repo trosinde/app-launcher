@@ -248,7 +248,14 @@ public sealed partial class UninstallCleanup : IUninstallCleanup
         }
 
         var msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
-        using var _ = Process.Start(new ProcessStartInfo(msiexec, $"/x {productCode} /qn") { UseShellExecute = false, CreateNoWindow = true })
+        // Working directory System32: msiexec would otherwise inherit the caller's, e.g. the program folder, and
+        // Windows Installer could not delete it (complete-uninstall D4, release run v0.6.1).
+        using var _ = Process.Start(new ProcessStartInfo(msiexec, $"/x {productCode} /qn")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Environment.SystemDirectory,
+        })
             ?? throw new InvalidOperationException("msiexec.exe could not be started.");
     }
 
