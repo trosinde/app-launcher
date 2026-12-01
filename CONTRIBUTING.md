@@ -35,6 +35,10 @@ Only the maintainer creates releases:
   test VM (environment `release-vm`, started by hand for the release). If it fails, no release is published.
 - Building, signing and publishing run in the protected environment `release`, which waits for the
   maintainer's approval and accepts only tags `v*`. The signing secrets exist only in this environment.
+- Order for a regular release `vX.Y.Z`: first a pull request that sets the version line of `README.md`
+  ("**Current version: [vX.Y.Z](…)**") to the new version, then the tag on the merge commit. The release
+  workflow stops before building if the README names another version (`build/Test-ReadmeVersion.ps1`).
+  Prerelease tags (`vX.Y.Z-rc.N`) are not checked.
 
 Pull requests never run on the self-hosted test VM. CI fails if a workflow other than `release.yml`
 references it.
