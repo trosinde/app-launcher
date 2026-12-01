@@ -53,6 +53,8 @@ jobs:
         shell: pwsh
         run: |
           if ($env:TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Invalid tag: $env:TAG" }
+          # add-readme-version-gate: a regular release needs the README on this version (prereleases are skipped).
+          ./build/Test-ReadmeVersion.ps1 -Tag $env:TAG
 
       - name: Prepare signing certificate
         shell: pwsh
