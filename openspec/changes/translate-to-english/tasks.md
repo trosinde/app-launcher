@@ -14,5 +14,5 @@
 - [x] 3.3 docs/ (README, konzept, funktionsweise, sicherheitsmodell, entwicklung), CONTRIBUTING, SECURITY, PR template in English
 
 ## 4. Finish
-- [ ] 4.1 CI green (Windows), openspec validate green
+- [x] 4.1 (CI green on main, e.g. PR #16 on 01.12.2026; openspec validate --all --strict green) CI green (Windows), openspec validate green
 - [ ] 4.2 Screenshots from the English build on the test VM (later, with add-appstart-service 10.2)
