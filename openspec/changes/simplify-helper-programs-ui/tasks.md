@@ -28,7 +28,7 @@
 - [x] 5.3 (v0.5.1-rc.6, tests/e2e/uat/2026-12-01-release-rc6) E2E: verify report contains the section with all applications and helper programs
 
 ## 6. Repository hardening (D8)
-- [ ] 6.0 Maintainer in GitHub settings: tag ruleset "release-tags", environment `release` with required reviewer, environment `release-vm` restricted to tags v*, signing secrets moved to `release`, approval for all outside collaborators, default workflow permissions read-only, collaborators checked
+- [x] 6.0 (checked 01.12.2026 via API: ruleset release-tags active for refs/tags/v* with creation/update/deletion, bypass admin role only; release with required reviewer and tags v* only; release-vm tags v* only; default workflow permissions read, no PR approval; approval for all external contributors; only collaborator the maintainer. Signing secrets: new self-signed certificate E2C917A84C4E34F0383285DB522AE622DE171038 (valid until 01.12.2029) as secrets of the environment release, repository secrets deleted; the PFX exists only in the secrets) Maintainer in GitHub settings: tag ruleset "release-tags", environment `release` with required reviewer, environment `release-vm` restricted to tags v*, signing secrets moved to `release`, approval for all outside collaborators, default workflow permissions read-only, collaborators checked
 - [x] 6.1 release.yml: jobs use `environment: release`; e2e VM job before build (D7)
 - [ ] 6.2 Verify per specs/release: tag push without admin rejected, release waits for approval, secret empty outside the environment; result in tests/e2e/uat
 
