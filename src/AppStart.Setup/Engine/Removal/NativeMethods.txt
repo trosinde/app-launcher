@@ -1,3 +1,9 @@
 // Uninstall (complete-uninstall D3): owner of running processes, to close the applications of appstart-app.
 OpenProcess
 OpenProcessToken
+// complete-uninstall 4.5: sign out the sessions of a setup-created operator account before its profile is deleted.
+WTSEnumerateSessions
+WTSQuerySessionInformation
+WTSFreeMemory
+WTSLogoffSession
+WTS_CURRENT_SERVER_HANDLE

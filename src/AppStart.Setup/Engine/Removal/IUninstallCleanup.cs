@@ -11,6 +11,9 @@ public interface IUninstallCleanup
     /// <summary>Terminates every process whose token user is <paramref name="account"/>; returns how many.</summary>
     int StopProcessesOf(SecurityIdentifier account);
 
+    /// <summary>Signs out every session of <paramref name="account"/> and waits for it; returns how many (complete-uninstall 4.5).</summary>
+    int SignOutSessionsOf(SecurityIdentifier account);
+
     /// <summary>Stops the service AppStart (bounded wait) and deletes it. No-op when it does not exist.</summary>
     void StopAndDeleteService();
 
@@ -34,6 +37,7 @@ public interface IUninstallCleanup
 public sealed class NoUninstallCleanup : IUninstallCleanup
 {
     public int StopProcessesOf(SecurityIdentifier account) => 0;
+    public int SignOutSessionsOf(SecurityIdentifier account) => 0;
     public void StopAndDeleteService() { }
     public void DeleteStartMenuFolder() { }
     public void RemoveVelopackLeftovers() { }

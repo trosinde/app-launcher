@@ -18,6 +18,12 @@ internal sealed class FakeCleanup(List<string> log) : IUninstallCleanup
         return 1;
     }
 
+    public int SignOutSessionsOf(SecurityIdentifier account)
+    {
+        log.Add($"sign out sessions {account}");
+        return 1;
+    }
+
     public void StopAndDeleteService()
     {
         log.Add("service");
@@ -132,6 +138,9 @@ public sealed class UninstallTests : IDisposable
         Assert.Equal(
         [
             $"stop processes {EngineFakes.AppSid}",
+            // complete-uninstall 4.5: setup created appstart-user (the fake resolves every account to AppSid)
+            $"sign out sessions {EngineFakes.AppSid}",
+            $"stop processes {EngineFakes.AppSid}",
             "remove appstart-user",
             "remove group",
             "remove appstart-app",
@@ -143,6 +152,7 @@ public sealed class UninstallTests : IDisposable
         Assert.Equal(
         [
             "Applications running as appstart-app closed",
+            "Sessions and programs of appstart-user ended",
             "Shortcuts restored, data folders and registry keys reset",
             "Accounts, group, their user rights and profiles removed",
             $"{DataDir} removed (configuration, verification reports, logs, shortcut backups)",
@@ -160,6 +170,19 @@ public sealed class UninstallTests : IDisposable
 
         Assert.False(_accounts.OperatorRemoved);
         Assert.True(_accounts.AppAccountRemoved);
+    }
+
+    // spec: complete-uninstall/installation "Operator account still in use" (only for an account setup created)
+    [Fact]
+    public void Sessions_of_an_operator_account_created_by_hand_are_not_signed_out()
+    {
+        _engine.Apply(new SetupRequest([App("appa")], false, null, []));
+        _log.Clear();
+
+        var results = _engine.Uninstall();
+
+        Assert.DoesNotContain(_log, l => l.StartsWith("sign out sessions", StringComparison.Ordinal));
+        Assert.DoesNotContain(results, r => r.Text == "Sessions and programs of appstart-user ended");
     }
 
     [Fact]

@@ -89,4 +89,14 @@ public sealed class UninstallCleanupTests
 
         Assert.Equal(4, calls);
     }
+
+    // complete-uninstall 4.5, read-only against the real system: enumerates the sessions and resolves their users,
+    // but signs nobody out, because no session belongs to an account that does not exist.
+    [Fact]
+    public void Signing_out_an_account_without_sessions_changes_nothing()
+    {
+        var nobody = new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-999999");
+
+        Assert.Equal(0, new UninstallCleanup().SignOutSessionsOf(nobody));
+    }
 }
