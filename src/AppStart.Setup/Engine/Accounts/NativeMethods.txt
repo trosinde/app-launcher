@@ -32,3 +32,10 @@ NERR_PasswordTooShort
 WIN32_ERROR
 LogonUser
 CloseHandle
+// complete-uninstall 4.7: which programs hold files in a profile that cannot be deleted (Restart Manager).
+RmStartSession
+RmRegisterResources
+RmGetList
+RmEndSession
+RM_PROCESS_INFO
+CCH_RM_SESSION_KEY
