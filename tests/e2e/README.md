@@ -174,6 +174,8 @@ launcher without `--app` or with an extra argument. Output `acceptance-run.txt`,
 ### `Invoke-OperationsTests.ps1` (8.4, automatable part)
 
 Second test user `appstart-op2`: first "No permission" (exit code 4), then `add-user --member`.
+Local administrator `e2e-localadmin` outside the group, not elevated (UAC-filtered token, checked with the
+`whoami` probe): "No permission" both through the launcher and through the shortcut, no start.
 Two operators 3 s apart: both TestApps run. Simultaneously: since both run via `-Credential` in
 **the same** session, the per-session lock lets one through, the other gets "Start already in
 progress" (1203). Kill the service process → SCM restarts it (7031), start works. Replace the EXE with a modified
@@ -228,6 +230,7 @@ bootstrapper with UAC, network access to the pipe): [MANUAL-TESTS.md](MANUAL-TES
 | installation: Hook without administrator rights | UninstallTests (A), unit tests (InstallerHooksTests) |
 | pipe-security: Access over the network | manual M9 |
 | pipe-security: User outside the group | Operations, Test-NonAdminClient |
+| pipe-security: Administrator outside the group, not elevated | Operations (1b) |
 | pipe-security: Spoofed pipe, Invalid request | ServiceE2E |
 | pipe-security: Operator creates own pipe instance | Acceptance |
 | pipe-security: Foreign session | Acceptance (session of the requester); real second session manual M3 |

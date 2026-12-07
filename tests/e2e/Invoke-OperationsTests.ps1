@@ -3,6 +3,9 @@
   Operations tests (task 8.4, automatable part). Only on the TEST VM.
     1. Second operator appstart-op2 outside "AppStart Users" -> "No permission", then added with
        add-user --member
+    1b. Local administrator outside "AppStart Users", not elevated (UAC-filtered token, like a double-click
+       in Explorer): launcher and shortcut -> "No permission", no start (pipe-security "Administrator outside
+       the group, not elevated")
     2. Two operators start the TestApp: one after the other (both run) and at the same moment
     3. Service process killed -> SCM restarts it (recovery actions) -> start works again
     4. Application update: EXE replaced by a changed copy -> refused; after rehash --app it starts again
@@ -22,10 +25,11 @@ Start-Transcript -Path (Join-Path $StageDir 'operations-run.txt') -Force | Out-N
 . (Join-Path $PSScriptRoot 'E2E.Common.ps1')
 
 $op2Name = 'appstart-op2'
+$admName = 'e2e-localadmin'   # deliberately not appstart-*: no AppStart account
 
 function Get-OriginalState {
     $s = [ordered]@{}
-    $s['Local accounts'] = (@(Get-LocalUser | Where-Object { $_.Name -ne $op2Name } | ForEach-Object Name) | Sort-Object) -join ','
+    $s['Local accounts'] = (@(Get-LocalUser | Where-Object { $_.Name -notin $op2Name, $admName } | ForEach-Object Name) | Sort-Object) -join ','
     $s['Local groups'] = (@(Get-LocalGroup | ForEach-Object Name) | Sort-Object) -join ','
     $s['Service AppStart'] = [string][bool](Get-Service AppStart -ErrorAction SilentlyContinue)
     $s['Program folder'] = [string](Test-Path $ProgDir)
@@ -82,6 +86,33 @@ try {
     Check 'add-user --member: second operator in AppStart Users' ($r.Exit -eq 0 -and $isMember) ''
     $r = Invoke-Setup @('verify') -Quiet
     Check 'verify with two operators: exit code 0' ($r.Exit -eq 0) "exit $($r.Exit)"
+
+    # ------------------------------------------------------------ 1b. administrator outside the group, not elevated
+    # The pipe grants Administrators (BA) full access, but in a UAC-filtered token BA is deny-only. So an
+    # administrator who is not in AppStart Users must get "No permission" like any other non-member.
+    $pwA = New-RandomPassword
+    New-LocalTestAdmin $admName $pwA
+    $adm = New-OperatorCredential $admName $pwA
+    $who = Invoke-AsOperator $adm 'whoami'
+    Check 'Precondition: administrator token filtered by UAC (not elevated, Administrators deny-only, not in AppStart Users)' (
+        $who -like '*elevated=False*' -and $who -like '*adminsInToken=False*' -and $who -like '*appstartUsers=False*') $who
+    $t = Get-Date
+    $l = Start-LauncherAs $adm "--app $appId" 'operations-admin-nopermission.png'
+    Start-Sleep -Seconds 2
+    Check 'Administrator outside AppStart Users, not elevated: launcher "No permission", exit code 4, no start' (
+        $l.Exit -eq 4 -and $l.Texts -like '*No permission*' -and @(Get-TestAppProcesses $t).Count -eq 0) "exit=$($l.Exit) '$($l.Texts)'"
+    $lnk = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$TestAppName.lnk"
+    if (-not (Test-Path $lnk)) { $lnk = (@(Get-LauncherShortcuts) | Where-Object { $_.Arguments -eq "--app $appId" } | Select-Object -First 1).Path }
+    Start-Sleep -Seconds 3
+    $t = Get-Date
+    Start-ShortcutAs $adm $lnk | Out-Null
+    $p = Find-LauncherStartedBy $admName $t
+    $sc = if ($p) { Resolve-LauncherExit (Wait-ProcessHandlingDialogs $p 30 'operations-admin-shortcut.png') } else { @{ Exit = $null; Texts = '' } }
+    Start-Sleep -Seconds 2
+    Check 'Administrator outside AppStart Users, not elevated: shortcut (ShellExecute) -> "No permission", no start' (
+        $p -and $sc.Texts -like '*No permission*' -and @(Get-TestAppProcesses $t).Count -eq 0) "lnk=$lnk launcher=$([bool]$p) exit=$($sc.Exit) '$($sc.Texts)'"
+    Remove-LocalUser $admName
+    Get-CimInstance Win32_UserProfile | Where-Object { (Split-Path $_.LocalPath -Leaf) -eq $admName } | Remove-CimInstance -ErrorAction SilentlyContinue
 
     # ------------------------------------------------------------ 2. two operators
     Start-Sleep -Seconds 3
@@ -177,7 +208,7 @@ catch {
     Check 'Test run without exception' $false "$($_.Exception.Message) @ $($_.InvocationInfo.ScriptLineNumber)"
 }
 finally {
-    Invoke-E2ECleanup -extraUsers @($op2Name)
+    Invoke-E2ECleanup -extraUsers @($op2Name, $admName)
     Write-Summary
     Stop-Transcript | Out-Null
 }

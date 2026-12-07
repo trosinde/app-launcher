@@ -62,6 +62,28 @@ function New-LocalTestUser([string] $user, [string] $password) {
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
 }
 
+function New-LocalTestAdmin([string] $user, [string] $password) {
+    # Local administrator with a password (so "Administrators with password" stays green), NOT in AppStart Users.
+    # A logon with -Credential gets the UAC-filtered token, like a double-click in Explorer.
+    New-LocalTestUser $user $password
+    Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $user
+}
+
+function Find-LauncherStartedBy([string] $user, [datetime] $since, [int] $timeoutSec = 15) {
+    # The launcher a shortcut start (Start-ShortcutAs) opened as $user; $null if none appeared.
+    $deadline = (Get-Date).AddSeconds($timeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        foreach ($c in @(Get-CimInstance Win32_Process -Filter "Name='AppStart.Launcher.exe'" -ErrorAction SilentlyContinue)) {
+            if ($c.CreationDate -ge $since -and (Get-ProcessOwner $c) -eq $user) {
+                $p = Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue
+                if ($p) { $null = $p.Handle; return $p }
+            }
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    return $null
+}
+
 function Initialize-WorkDir {
     Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $WorkOut | Out-Null
