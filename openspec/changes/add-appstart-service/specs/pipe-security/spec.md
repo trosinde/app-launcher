@@ -11,6 +11,10 @@ The pipe SHALL be reachable only for AppStart Users, accept no remote access, be
 - **WHEN** a user without membership in AppStart Users opens the pipe
 - **THEN** access is denied
 
+#### Scenario: Administrator outside the group, not elevated
+- **WHEN** a member of Administrators who is not in AppStart Users starts the launcher without elevation (for example by double-clicking the shortcut with User Account Control on)
+- **THEN** access is denied and the launcher shows "No permission", because Administrators is deny-only in the filtered token
+
 #### Scenario: Spoofed pipe
 - **WHEN** a pipe with the name already exists at service start
 - **THEN** the service does not start and reports an error
